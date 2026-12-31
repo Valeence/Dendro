@@ -302,6 +302,10 @@ mod tests {
             ("capture", include_str!("../../modules/capture/module.json")),
             ("windows", include_str!("../../modules/windows/module.json")),
             ("pc", include_str!("../../modules/pc/module.json")),
+            (
+                "components",
+                include_str!("../../modules/components/module.json"),
+            ),
         ] {
             let manifest: Manifest = serde_json::from_str(text).unwrap();
             assert_eq!(manifest.id, id);

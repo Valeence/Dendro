@@ -72,7 +72,8 @@ test('a module is known wherever its name is needed', () => {
     assert.match(read('Cargo.toml'), new RegExp(`"modules/${id}/src-tauri"`));
     assert.match(read('src-tauri/installer.nsh'), new RegExp(`REMOVE_MODULE_DATA ${id}\\b`));
     assert.match(read('src-tauri/src/store.rs'), new RegExp(`modules/${id}/module\\.json`));
-    assert.match(read('README.md'), new RegExp(`modules/${id}\\b`));
+    const { fr, en } = JSON.parse(read(`modules/${id}/module.json`));
+    for (const { title } of [fr, en]) assert.ok(read('README.md').includes(`- **${title}**`), title);
     assert.match(read('shared/lib/hub.ts'), new RegExp(`id: '${id}'`));
   }
 });

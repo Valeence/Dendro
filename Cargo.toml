@@ -4,6 +4,7 @@ members = [
   "link",
   "src-tauri",
   "modules/capture/src-tauri",
+  "modules/components/src-tauri",
   "modules/pc/src-tauri",
   "modules/windows/src-tauri",
 ]

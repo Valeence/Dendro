@@ -1,0 +1,314 @@
+/* The parts of the PC and its drivers on the left, what was chosen on the right. */
+
+/* --- Left column --- */
+.dk-side {
+  padding-top: 32px;
+}
+.dk-nav {
+  flex: 1;
+  min-height: 0;
+  margin: 14px -8px 0;
+  padding: 0 8px;
+  overflow: auto;
+}
+.dk-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 12px 0;
+  border-top: 1px solid var(--line);
+}
+.dk-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--text-2);
+  background: rgba(var(--text-rgb), 0.08);
+}
+.dk-icon--large {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+
+/* --- A part --- */
+.dk-view {
+  padding: 32px 40px 24px;
+}
+.dk-view > *,
+.dk-rows > *,
+.dk-operation > * {
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dk-view > :nth-child(2),
+.dk-rows > :nth-child(2),
+.dk-operation > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.dk-view > :nth-child(n + 3),
+.dk-rows > :nth-child(n + 3),
+.dk-operation > :nth-child(n + 3) {
+  animation-delay: 0.08s;
+}
+.dk-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+}
+.dk-head p {
+  color: var(--text-2);
+}
+.dk-group {
+  margin-top: 28px;
+}
+.dk-group h3 {
+  padding-bottom: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.dk-group dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.dk-group dt {
+  color: var(--text-2);
+}
+.dk-group dd {
+  text-align: right;
+  user-select: text;
+}
+.dk-group--list dt {
+  color: var(--text);
+  font-weight: 500;
+}
+.dk-group--list dd {
+  flex: none;
+  color: var(--text-2);
+}
+.dk-group .dc-btn {
+  margin-top: 12px;
+}
+.dk-quiet {
+  padding: 28px 0;
+  color: var(--text-2);
+}
+
+/* --- Drivers --- */
+.dk-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 32px 40px 20px;
+}
+.dk-rows {
+  padding: 0 40px 24px;
+}
+.dk-offer {
+  position: relative;
+  justify-content: flex-start;
+  gap: 14px;
+  cursor: pointer;
+}
+.dk-offer .dm-row__text {
+  flex: 1;
+}
+.dk-offer .dm-row__text strong,
+.dk-offer .dm-row__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-offer input {
+  position: absolute;
+  opacity: 0;
+}
+.dk-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition:
+    background-color 0.2s var(--snap),
+    box-shadow 0.2s var(--snap);
+}
+.dk-offer:hover .dk-check {
+  box-shadow: inset 0 0 0 1px rgba(var(--text-rgb), 0.5);
+}
+.dk-offer input:checked + .dk-check {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: none;
+}
+.dk-offer input:focus-visible + .dk-check {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dk-offer input:disabled ~ * {
+  opacity: 0.5;
+}
+.dk-mark {
+  flex: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.dk-rows .dk-aside {
+  padding: 28px 0 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.dk-row--aside strong {
+  color: var(--text-2);
+}
+.dk-count {
+  padding-left: 6px;
+  color: var(--text-2);
+}
+
+.dk-result {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin: 0 40px 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(var(--text-rgb), 0.06);
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dk-result > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--danger);
+}
+.dk-result.is-good > svg {
+  color: var(--accent-hi);
+}
+.dk-result strong {
+  font-weight: 600;
+}
+.dk-result p {
+  color: var(--text-2);
+}
+
+.dk-message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 40px 72px;
+  text-align: center;
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dk-message h2 {
+  margin-top: 18px;
+}
+.dk-message p {
+  max-width: 27em;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: balance;
+}
+.dk-message .dc-btn {
+  margin-top: 22px;
+}
+.dk-message small {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 13px;
+  user-select: text;
+}
+
+/* --- Operation --- */
+.dk-operation {
+  width: 400px;
+  margin: auto;
+  padding-bottom: 48px;
+}
+.dk-operation p {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+.dk-operation ol {
+  margin-top: 24px;
+}
+.dk-operation li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  transition: color 0.3s linear;
+}
+.dk-operation li.is-now {
+  color: var(--text);
+  font-weight: 600;
+}
+.dk-operation li small {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+}
+.dk-operation__mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--accent-hi);
+}
+
+/* --- Confirmation --- */
+.dk-dialog {
+  width: min(480px, 100%);
+}
+.dk-confirm h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.015em;
+}
+.dk-confirm ul {
+  margin: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dk-confirm li {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.dk-confirm li strong,
+.dk-confirm li small {
+  display: block;
+}
+.dk-confirm li strong {
+  font-weight: 600;
+}
+.dk-confirm li small,
+.dk-confirm p {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dk-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}

@@ -37,6 +37,7 @@ const known: Tab[] = [
   { id: 'capture', fr: 'Capture', en: 'Capture' },
   { id: 'windows', fr: 'Fenêtres', en: 'Windows' },
   { id: 'pc', fr: 'Mon PC', en: 'My PC' },
+  { id: 'components', fr: 'Composants', en: 'Components' },
 ];
 const tabs = query.get('tabs')?.split(',');
 

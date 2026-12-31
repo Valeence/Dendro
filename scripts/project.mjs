@@ -19,6 +19,7 @@ export const modules = [
   { id: 'capture', crate: 'dendro-capture', extra: ['ffmpeg.exe'] },
   { id: 'pc', crate: 'dendro-pc', extra: ['DendroPCSensors.exe'] },
   { id: 'windows', crate: 'dendro-windows', extra: [] },
+  { id: 'components', crate: 'dendro-components', extra: [] },
 ];
 
 /** The release that offers `ffmpeg.exe` and its sources. */

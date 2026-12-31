@@ -1,0 +1,237 @@
+// What a browser shows, where there is no PC to read. `?state=` starts from one of the states below,
+// and `?hardware=empty` is a PC that says nothing about itself.
+import type { Entry, Found, Hardware, Installed, Offer, Outcome, State, Step } from './components';
+
+const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const GB = 1024 ** 3;
+
+const hardware: Hardware = {
+  processor: { name: 'Intel Core i7-14700K', cores: 20, threads: 28, megahertz: 3400 },
+  graphics: [
+    {
+      name: 'NVIDIA GeForce RTX 4070 SUPER',
+      provider: 'NVIDIA',
+      version: '32.0.15.9100',
+      date: '2026-09-22',
+      memory: 12 * GB,
+      support: 'nvidia',
+    },
+    {
+      name: 'Intel UHD Graphics 770',
+      provider: 'Intel Corporation',
+      version: '32.0.101.7082',
+      date: '2026-07-08',
+      memory: null,
+      support: 'intel',
+    },
+  ],
+  board: {
+    maker: 'Micro-Star International Co., Ltd.',
+    model: 'MAG Z790 TOMAHAWK WIFI',
+    system: '',
+    bios: 'H.C0',
+    biosDate: '2026-08-14',
+    support: 'msi',
+  },
+  memory: {
+    total: 32 * GB,
+    modules: [1, 2].map(() => ({ size: 16 * GB, kind: 'DDR5', speed: 6000, maker: 'Kingston', part: 'KF560C36-16' })),
+    slots: 4,
+  },
+  drives: [
+    { name: 'Samsung SSD 980 PRO 2TB', size: 2_000_398_934_016, kind: 'nvme' },
+    { name: 'CT1000MX500SSD1', size: 1_000_204_886_016, kind: 'ssd' },
+    { name: 'Seagate Portable', size: 4_000_787_030_016, kind: 'usb' },
+  ],
+  screens: [
+    { name: 'LG ULTRAGEAR', width: 2560, height: 1440, refresh: 165 },
+    { name: 'DELL P2419H', width: 1920, height: 1080, refresh: 60 },
+  ],
+  network: [
+    card('Intel(R) Wi-Fi 6E AX211 160MHz', 'Intel', '23.90.0.4', '2026-03-12'),
+    card('Intel(R) Ethernet Controller I226-V', 'Intel', '2.1.4.3', '2026-02-05'),
+  ],
+  sound: [
+    card('Realtek USB Audio', 'Realtek Semiconductor Corp.', '6.4.0.2421', '2026-01-17'),
+    card('NVIDIA High Definition Audio', 'NVIDIA Corporation', '1.4.5.6', '2026-08-30'),
+  ],
+};
+function card(name: string, provider: string, version: string, date: string) {
+  return { name, provider, version, date, memory: null, support: null };
+}
+const nothing: Hardware = {
+  processor: { name: '', cores: 0, threads: 0, megahertz: 0 },
+  graphics: [],
+  board: { maker: '', model: '', system: '', bios: '', biosDate: '', support: null },
+  memory: { total: 0, modules: [], slots: 0 },
+  drives: [],
+  screens: [],
+  network: [],
+  sound: [],
+};
+
+const offer = (place: number, device: string, maker: string, from: string, to: string, more: Partial<Offer> = {}): Offer => ({
+  key: `offer-${place}`,
+  title: `${maker} - ${to}`,
+  device,
+  place,
+  maker,
+  from,
+  to,
+  optional: true,
+  reason: null,
+  ...more,
+});
+const refused = { key: '', optional: true };
+const found: Found = {
+  offers: [
+    offer(0, 'NVIDIA GeForce RTX 4070 SUPER', 'NVIDIA', '32.0.15.9100', '32.0.16.2147'),
+    offer(1, 'Intel(R) Wi-Fi 6E AX211 160MHz', 'Intel Corporation', '23.90.0.4', '23.140.0.3', {
+      optional: false,
+    }),
+    offer(2, 'Intel(R) Wireless Bluetooth(R)', 'Intel Corporation', '23.90.0.8', '23.140.0.3'),
+    offer(3, 'Intel(R) Management Engine Interface', 'Intel', '2406.5.5.0', '2433.6.3.0', { ...refused, reason: 'sensitive' }),
+    offer(4, 'Realtek USB Audio', 'Realtek', '6.4.0.2421', '6.4.0.2380', { ...refused, reason: 'older' }),
+  ],
+  missing: ['SM Bus Controller'],
+  partial: false,
+  restart: false,
+};
+const installed: Installed[] = [...hardware.graphics, ...hardware.network, ...hardware.sound].map((item, index) => ({
+  key: `driver-${index}`,
+  name: item.name,
+  provider: item.provider,
+  version: item.version,
+  date: item.date,
+}));
+const day = (text: string) => Date.parse(text) / 1000;
+const history: Entry[] = [
+  {
+    at: day('2026-11-18T19:42:00'),
+    kind: 'install',
+    name: 'Intel(R) Wi-Fi 6E AX211 160MHz',
+    from: '23.60.1.2',
+    to: '23.90.0.4',
+    outcome: 'done',
+    backup: 'preview',
+    restart: true,
+  },
+  {
+    at: day('2026-10-02T21:10:00'),
+    kind: 'return',
+    name: 'NVIDIA High Definition Audio',
+    from: '1.4.6.0',
+    to: '1.4.5.6',
+    outcome: 'done',
+    backup: null,
+    restart: false,
+  },
+  {
+    at: day('2026-10-02T20:31:00'),
+    kind: 'install',
+    name: 'Intel(R) Wireless Bluetooth(R)',
+    from: '23.90.0.8',
+    to: '23.110.0.4',
+    outcome: 'download',
+    backup: 'preview',
+    restart: false,
+  },
+];
+
+const idle: State = {
+  phase: 'idle',
+  progress: null,
+  found: null,
+  failure: null,
+  installed,
+  history,
+  outcome: null,
+};
+const ended = (patch: Partial<Outcome>): Outcome => ({ kind: 'install', status: 'done', done: 2, of: 2, restart: false, ...patch });
+const starts: Record<string, Partial<State>> = {
+  found: { found },
+  none: { found: { offers: [], missing: [], partial: false, restart: false } },
+  only: { found: { ...found, offers: found.offers.filter((item) => item.reason) } },
+  partial: { found: { ...found, partial: true } },
+  restart: { found: { ...found, restart: true } },
+  searching: { phase: 'searching' },
+  failed: { failure: { cause: 'connection', code: 0x8024402c } },
+  service: { failure: { cause: 'service', code: 0x8024002e } },
+  installing: { phase: 'installing', progress: { step: 'download', at: 1, of: 2 } },
+  returning: { phase: 'returning', progress: { step: 'install', at: 0, of: 0 } },
+  done: { outcome: ended({ status: 'restart', restart: true }) },
+  waiting: { outcome: ended({ status: 'restart', done: 1, of: 3, restart: true }) },
+  stopped: { outcome: ended({ status: 'backup', done: 0 }) },
+  declined: { found, outcome: ended({ status: 'declined', done: 0 }) },
+  noPrevious: { outcome: ended({ kind: 'return', status: 'noPrevious', done: 0, of: 1 }) },
+  fresh: { installed: [], history: [] },
+};
+
+let state: State = { ...idle, ...starts[query.get('state') ?? ''] };
+const listeners = new Set<(state: State) => void>();
+const change = (patch: Partial<State>) => {
+  state = { ...state, ...patch };
+  listeners.forEach((listener) => listener(state));
+};
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const operate = async (phase: 'installing' | 'returning', rows: Entry[]) => {
+  change({ phase, outcome: null });
+  const steps: Step[] = phase === 'installing' ? ['download', 'install'] : ['install'];
+  for (const step of ['permission', 'checking', 'backup'] as const) {
+    change({ progress: { step, at: 0, of: 0 } });
+    await wait(700);
+  }
+  for (const [index] of rows.entries()) {
+    for (const step of steps) {
+      change({ progress: { step, at: index + 1, of: rows.length } });
+      await wait(700);
+    }
+  }
+  change({
+    phase: 'idle',
+    progress: null,
+    found: null,
+    history: [...rows, ...state.history],
+    outcome: ended({ kind: rows[0].kind, done: rows.length, of: rows.length }),
+  });
+};
+const now = () => Math.floor(Date.now() / 1000);
+
+export const preview = {
+  watch: (onState: (state: State) => void) => {
+    listeners.add(onState);
+    return () => void listeners.delete(onState);
+  },
+  commands: {
+    state: () => Promise.resolve(state),
+    hardware: () => Promise.resolve(query.get('hardware') === 'empty' ? nothing : hardware),
+    search: async () => {
+      change({ phase: 'searching', outcome: null, failure: null });
+      void wait(1600).then(() => change({ phase: 'idle', found }));
+    },
+    install: async (keys: string[]) => {
+      const rows = found.offers
+        .filter(({ key }) => keys.includes(key))
+        .map((item): Entry => ({
+          at: now(),
+          kind: 'install',
+          name: item.device,
+          from: item.from,
+          to: item.to,
+          outcome: 'done',
+          backup: 'preview',
+          restart: false,
+        }));
+      void operate('installing', rows);
+    },
+    goBack: async (key: string) => {
+      const item = installed.find((driver) => driver.key === key)!;
+      void operate('returning', [
+        { at: now(), kind: 'return', name: item.name, from: item.version, to: '', outcome: 'done', backup: 'preview', restart: false },
+      ]);
+    },
+    openBackup: (_folder: string) => Promise.resolve(),
+    support: (_maker: string, _language: string) => Promise.resolve(),
+  },
+};
