@@ -13,8 +13,8 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State as Managed, Wry};
 
 use crate::{
-    arrive, hand_over_focus, leave, place_of, Arrival, BrightnessChange, State, ToHub, ToModule,
-    HUB_ARGUMENT, STATE_EVENT,
+    arrive, close, hand_over_focus, leave, place_of, put_back, Arrival, BrightnessChange, State,
+    ToHub, ToModule, ARRIVE_EVENT, HUB_ARGUMENT, STATE_EVENT,
 };
 
 pub struct Link {
@@ -84,9 +84,17 @@ pub fn setup(app: &AppHandle<Wry>, action: fn(&AppHandle<Wry>, &str)) {
     });
 }
 
-/// Brings the window forward on the module's own initiative, for example after a capture.
+/// Brings the window forward because the user asked for it, for example from a shortcut.
 pub fn come_forward(app: &AppHandle<Wry>) {
     arrive(app, None, Arrival::default());
+    app.state::<Link>().send(&ToHub::Shown);
+}
+
+/// Shows the window on the module's own initiative, for example after a capture. A fullscreen app
+/// stays in front.
+pub fn come_back(app: &AppHandle<Wry>) {
+    let _ = app.emit_to("main", ARRIVE_EVENT, Arrival::default());
+    put_back(app);
     app.state::<Link>().send(&ToHub::Shown);
 }
 
@@ -97,12 +105,8 @@ pub fn close_requested(app: &AppHandle<Wry>) {
         app.exit(0);
         return;
     }
-    // `leave` waits for the page, which the thread of the window must not do.
-    let app = app.clone();
-    std::thread::spawn(move || {
-        leave(&app);
-        app.state::<Link>().send(&ToHub::Closed);
-    });
+    close(app);
+    link.send(&ToHub::Closed);
 }
 
 fn is_visible(app: &AppHandle<Wry>) -> bool {

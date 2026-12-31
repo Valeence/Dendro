@@ -9,10 +9,9 @@ import {
   DENDRO_CAPTURES_URL,
   DISCORD_DEVELOPER_PORTAL_URL,
   DISCORD_PAIRING_CHANNEL,
-  GOOGLE_AUTH_AUDIENCE_URL,
-  GOOGLE_AUTH_CLIENTS_URL,
-  GOOGLE_CREDENTIALS_DOCS_URL,
   GOOGLE_DRIVE_API_CONSOLE_URL,
+  GOOGLE_PERSONAL_MODE_DOCS_URL,
+  GOOGLE_PERSONAL_MODE_URL,
 } from '../lib/constants';
 import { useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/locales/en';
@@ -61,7 +60,8 @@ const Fold = ({ label, open, onToggle, children }: FoldProps) => (
       {label}
       <IconChevronDown size={11} />
     </button>
-    <div className="dc-help__body">{children}</div>
+    {/* React 18 has no typing for `inert`; an empty string renders the boolean attribute. */}
+    <div className="dc-help__body" {...(open ? {} : { inert: '' as unknown as undefined })}>{children}</div>
   </div>
 );
 
@@ -106,7 +106,7 @@ const GoogleDriveSetup = ({ ctrl, onConnected }: PanelProps) => {
   const { t } = useI18n();
   const { settings, googleDrive } = ctrl;
   const [clientSecret, setClientSecret] = useState('');
-  const linking = ctrl.busy === 'drive-link';
+  const linking = ctrl.linking === 'googleDrive';
   if (googleDrive.linked) {
     return (
       <div className="dc-service">
@@ -122,9 +122,8 @@ const GoogleDriveSetup = ({ ctrl, onConnected }: PanelProps) => {
     <div className="dc-service">
       <p className="dc-service__lead">{t('drive.lead')}</p>
       <ol className="dc-steps">
-        <Step title={t('drive.step1.title')} body={t('drive.step1.body')} action={{ label: t('drive.step1.action'), url: GOOGLE_DRIVE_API_CONSOLE_URL }} onOpen={ctrl.openLink} />
-        <Step title={t('drive.step2.title')} body={t('drive.step2.body')} action={{ label: t('drive.step2.action'), url: GOOGLE_AUTH_AUDIENCE_URL }} onOpen={ctrl.openLink} />
-        <Step title={t('drive.step3.title')} body={t('drive.step3.body')} action={{ label: t('drive.step3.action'), url: GOOGLE_AUTH_CLIENTS_URL }} onOpen={ctrl.openLink} />
+        <Step title={t('drive.step1.title')} body={t('drive.step1.body')} action={{ label: t('drive.step1.action'), url: GOOGLE_PERSONAL_MODE_URL }} onOpen={ctrl.openLink} />
+        <Step title={t('drive.step2.title')} body={t('drive.step2.body')} action={{ label: t('drive.step2.action'), url: GOOGLE_DRIVE_API_CONSOLE_URL }} onOpen={ctrl.openLink} />
       </ol>
       <div className="dc-service__fields">
         <Field
@@ -144,26 +143,31 @@ const GoogleDriveSetup = ({ ctrl, onConnected }: PanelProps) => {
         />
       </div>
       <div className="dc-service__actions">
-        <Button
-          variant="primary"
-          arrow={!linking}
-          disabled={!settings.googleDriveClientId.trim() || !clientSecret.trim()}
-          onClick={async () => {
-            setClientSecret('');
-            if (await ctrl.linkGoogleDrive(clientSecret)) onConnected?.();
-          }}
-        >
-          {linking ? t('drive.linkAgain') : t('drive.link')}
-        </Button>
-        {linking && (
-          <span className="dc-service__wait">
-            <BusyCube />
-            {t('drive.linking')}
-          </span>
+        {linking ? (
+          <>
+            <Button onClick={ctrl.cancelLinking}>{t('common.cancel')}</Button>
+            <span className="dc-service__wait">
+              <BusyCube />
+              {t('drive.linking')}
+            </span>
+          </>
+        ) : (
+          <Button
+            variant="primary"
+            arrow
+            disabled={!settings.googleDriveClientId.trim() || !clientSecret.trim()}
+            onClick={async () => {
+              if (!(await ctrl.linkGoogleDrive(clientSecret))) return;
+              setClientSecret('');
+              onConnected?.();
+            }}
+          >
+            {t('drive.link')}
+          </Button>
         )}
       </div>
-      <Help items={[t('drive.help.denied'), t('drive.help.internal'), t('drive.help.other')]} />
-      <TextButton className="dc-service__docs" onClick={() => ctrl.openLink(GOOGLE_CREDENTIALS_DOCS_URL)}>
+      <Help items={[t('drive.help.denied'), t('drive.help.account'), t('drive.help.other')]} />
+      <TextButton className="dc-service__docs" onClick={() => ctrl.openLink(GOOGLE_PERSONAL_MODE_DOCS_URL)}>
         {t('drive.docs')}
         <IconExternal size={10} />
       </TextButton>
@@ -175,7 +179,7 @@ const DiscordSetup = ({ ctrl, onConnected }: PanelProps) => {
   const { t } = useI18n();
   const { settings, discord, discordPairing } = ctrl;
   const [botToken, setBotToken] = useState('');
-  const pairing = ctrl.busy === 'discord-pair';
+  const pairing = ctrl.linking === 'discord';
   const channel = DISCORD_PAIRING_CHANNEL;
   if (discord.paired) {
     return (
@@ -231,7 +235,7 @@ const DiscordSetup = ({ ctrl, onConnected }: PanelProps) => {
       <div className="dc-service__actions">
         {pairing ? (
           <>
-            <Button onClick={ctrl.cancelDiscordPairing}>{t('discord.cancel')}</Button>
+            <Button onClick={ctrl.cancelLinking}>{t('discord.cancel')}</Button>
             {!discordPairing && (
               <span className="dc-service__wait">
                 <BusyCube />
@@ -245,8 +249,9 @@ const DiscordSetup = ({ ctrl, onConnected }: PanelProps) => {
             arrow
             disabled={!botToken.trim()}
             onClick={async () => {
+              if (!(await ctrl.pairDiscord(botToken))) return;
               setBotToken('');
-              if (await ctrl.pairDiscord(botToken)) onConnected?.();
+              onConnected?.();
             }}
           >
             {t('discord.pair')}
@@ -264,7 +269,7 @@ const DendroSetup = ({ ctrl, onConnected }: PanelProps) => {
   const [code, setCode] = useState('');
   const [address, setAddress] = useState(settings.apiBaseUrl);
   const [advanced, setAdvanced] = useState(false);
-  const pairing = ctrl.busy === 'dendro-pair';
+  const pairing = ctrl.linking === 'dendroApi';
   if (device) {
     return (
       <div className="dc-service">
@@ -301,8 +306,9 @@ const DendroSetup = ({ ctrl, onConnected }: PanelProps) => {
           busy={pairing}
           disabled={!code.trim()}
           onClick={async () => {
+            if (!(await ctrl.pairDendro(code, address))) return;
             setCode('');
-            if (await ctrl.pairDendro(code, address)) onConnected?.();
+            onConnected?.();
           }}
         >
           {pairing ? t('dendro.pairing') : t('dendro.pair')}

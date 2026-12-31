@@ -16,7 +16,7 @@ mod recording;
 mod system;
 mod util;
 
-use dendro_link::{module, HUB_ARGUMENT};
+use dendro_link::{drag, module, HUB_ARGUMENT};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 /// The page starts the capture chosen in the tray menu. `id` comes from `module.json`.
@@ -37,6 +37,7 @@ fn run() -> tauri::Result<()> {
         }));
     }
     builder
+        .plugin(drag::plugin())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(commands::handler())

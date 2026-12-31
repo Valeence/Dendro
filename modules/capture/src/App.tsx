@@ -35,7 +35,9 @@ const TitleBar = ({ ctrl, view, onNavigate, onOpenStorage }: TitleBarProps) => {
   const items: Array<{ id: AppView; label: MessageKey; count?: number }> = [
     { id: 'capture', label: 'nav.capture' },
     { id: 'library', label: 'nav.library' },
-    ...(ctrl.queue.length > 0 || view === 'queue' ? [{ id: 'queue' as const, label: 'nav.queue' as const, count: ctrl.queue.length }] : []),
+    ...(ctrl.queue.length > 0 || view === 'queue'
+      ? [{ id: 'queue' as const, label: 'nav.queue' as const, count: view === 'queue' ? ctrl.pending.length : ctrl.queue.length }]
+      : []),
     { id: 'settings', label: 'nav.settings' },
   ];
 
@@ -140,36 +142,41 @@ const Shell = ({ ctrl }: { ctrl: Controller }) => {
   const [view, setView] = useState<AppView>(() => (isTauri ? null : previewView()) ?? 'capture');
   // The page that opens with the window follows the direction set by Dendro's bar (null).
   const [direction, setDirection] = useState<1 | -1 | null>(null);
-  const [settingsFocus, setSettingsFocus] = useState<SectionId | null>(null);
+  // A new object for each request, so asking twice for the same section works.
+  const [settingsFocus, setSettingsFocus] = useState<{ section: SectionId } | null>(null);
   const [viewer, setViewer] = useState<ViewerState | null>(null);
+  const { setRecordingShortcut } = ctrl;
   const navigate = useCallback((next: AppView) => {
+    setRecordingShortcut(null);
     setView((current) => {
       if (current !== next) setDirection(VIEW_ORDER.indexOf(next) > VIEW_ORDER.indexOf(current) ? 1 : -1);
       return next;
     });
     setSettingsFocus(null);
-  }, []);
+  }, [setRecordingShortcut]);
 
   const openStorage = useCallback(() => {
     navigate('settings');
-    setSettingsFocus('storage');
+    setSettingsFocus({ section: 'storage' });
   }, [navigate]);
 
   const present = usePresence(() => {
+    // The one in the video editor stays mounted.
+    document.querySelectorAll('video').forEach((video) => video.pause());
     setViewer(null);
     setDirection(null);
     ctrl.closePicker();
-    ctrl.setRecordingShortcut(null);
+    setRecordingShortcut(null);
   });
 
-  // Leave the queue view once the queue is empty.
+  // Leave the queue view once everything is sent.
   useEffect(() => {
-    if (view === 'queue' && ctrl.queue.length === 0) {
+    if (view === 'queue' && ctrl.pending.length === 0) {
       const timer = window.setTimeout(() => navigate('capture'), 1600);
       return () => window.clearTimeout(timer);
     }
     return undefined;
-  }, [ctrl.queue.length, navigate, view]);
+  }, [ctrl.pending.length, navigate, view]);
 
   // Return to the capture view and close the viewer when a new capture arrives.
   const lastCount = useRef(ctrl.captureCount);
@@ -181,12 +188,14 @@ const Shell = ({ ctrl }: { ctrl: Controller }) => {
     }
   }, [ctrl.captureCount, navigate, setup]);
 
-  // Ctrl+1/2/3 switch views. Ignored while a shortcut is being recorded in the settings.
+  // Ctrl+1/2/3 switch views, wherever the layout puts the digits. Ignored while a shortcut is being
+  // recorded in the settings.
   useEffect(() => {
     if (setup || !present) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || ctrl.recordingShortcut) return;
-      const target = { '1': 'capture', '2': 'library', '3': 'settings' }[event.key] as AppView | undefined;
+      const digit = event.code.replace(/^(Digit|Numpad)/, '');
+      const target = { '1': 'capture', '2': 'library', '3': 'settings' }[digit] as AppView | undefined;
       if (target) {
         event.preventDefault();
         navigate(target);
@@ -212,7 +221,8 @@ const Shell = ({ ctrl }: { ctrl: Controller }) => {
       {present && !setup && (
         <>
           <TitleBar ctrl={ctrl} view={view} onNavigate={navigate} onOpenStorage={openStorage} />
-          <main className="dc-main">
+          {/* The page is out of reach while an editor covers it. React 18 has no typing for `inert`. */}
+          <main className="dc-main" {...(editing || editingVideo ? { inert: '' as unknown as undefined } : {})}>
             <div key={view} className="dc-view" style={direction ? ({ '--dir': direction } as React.CSSProperties) : undefined}>
               {view === 'capture' && <CaptureView ctrl={ctrl} onOpenViewer={openViewer} onOpenSettings={openStorage} />}
               {view === 'library' && <LibraryView ctrl={ctrl} onOpenViewer={openViewer} />}
@@ -251,7 +261,7 @@ const Shell = ({ ctrl }: { ctrl: Controller }) => {
         />
       )}
 
-      <Toasts items={ctrl.toasts} onDismiss={ctrl.dismissToast} />
+      {present && <Toasts items={ctrl.toasts} onDismiss={ctrl.dismissToast} />}
     </div>
   );
 };
@@ -259,7 +269,7 @@ const Shell = ({ ctrl }: { ctrl: Controller }) => {
 export const CaptureModule = ({ language }: { language: Language }) => {
   const ctrl = useController(language);
   const busy = Boolean(
-    ctrl.captureBusy || ctrl.transferring || ctrl.busy || ctrl.editing || ctrl.editingVideo || ctrl.picker || ctrl.immersive,
+    ctrl.captureBusy || ctrl.transferring || ctrl.importing || ctrl.busy || ctrl.editing || ctrl.editingVideo || ctrl.picker || ctrl.immersive,
   );
   useEffect(() => hub.busy(busy), [busy]);
   return (

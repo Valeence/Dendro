@@ -7,12 +7,14 @@ import { cx } from '@dendro/components/ui';
 interface VideoPlayerProps {
   src: string;
   poster?: string;
+  /** Recorded without sound, so there is no volume to change. */
+  silent?: boolean;
   /** Receives the `<video>` element, for example for the copy animation that needs the current frame. */
   videoRef?: React.MutableRefObject<HTMLVideoElement | null>;
 }
 
 /** Video element with custom controls (play/pause, seek, mute, fullscreen). */
-export const VideoPlayer = ({ src, poster, videoRef: outerRef }: VideoPlayerProps) => {
+export const VideoPlayer = ({ src, poster, silent, videoRef: outerRef }: VideoPlayerProps) => {
   const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerRef = useRef<HTMLDivElement | null>(null);
@@ -20,6 +22,9 @@ export const VideoPlayer = ({ src, poster, videoRef: outerRef }: VideoPlayerProp
   const [muted, setMuted] = useState(false);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
+  // The poster is a small thumbnail. The video's own first picture replaces it as soon as it is there,
+  // which needs `preload="auto"`: with less, nothing is drawn before it plays.
+  const [loaded, setLoaded] = useState<string | null>(null);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -64,9 +69,10 @@ export const VideoPlayer = ({ src, poster, videoRef: outerRef }: VideoPlayerProp
           if (outerRef) outerRef.current = node;
         }}
         src={src}
-        poster={poster}
+        poster={loaded === src ? undefined : poster}
+        onLoadedData={() => setLoaded(src)}
         playsInline
-        preload="metadata"
+        preload="auto"
         onClick={togglePlay}
       />
       <button
@@ -101,16 +107,18 @@ export const VideoPlayer = ({ src, poster, videoRef: outerRef }: VideoPlayerProp
             setTime(video.currentTime);
           }}
         />
-        <button
-          type="button"
-          onClick={() => {
-            const video = videoRef.current;
-            if (video) video.muted = !video.muted;
-          }}
-          aria-label={t(muted ? 'player.unmute' : 'player.mute')}
-        >
-          {muted ? <IconMute size={14} /> : <IconVolume size={14} />}
-        </button>
+        {!silent && (
+          <button
+            type="button"
+            onClick={() => {
+              const video = videoRef.current;
+              if (video) video.muted = !video.muted;
+            }}
+            aria-label={t(muted ? 'player.unmute' : 'player.mute')}
+          >
+            {muted ? <IconMute size={14} /> : <IconVolume size={14} />}
+          </button>
+        )}
         <button type="button" onClick={() => void toggleFullscreen()} aria-label={t('player.fullscreen')}>
           <IconExpand size={14} />
         </button>

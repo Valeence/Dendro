@@ -155,20 +155,13 @@
   top: 0;
 }
 .dc-intro:not(.is-wait) .dc-intro__shade::after {
-  animation: dc-intro-line 0.16s var(--out) 0.04s both;
+  animation: dc-intro-line 0.12s var(--out) 0.04s both;
 }
 .dc-intro:not(.is-wait) .dc-intro__shade--top {
-  animation: dc-intro-up 0.3s var(--out) 0.14s both;
+  animation: dc-intro-up 0.22s var(--out) 0.1s both;
 }
 .dc-intro:not(.is-wait) .dc-intro__shade--bottom {
-  animation: dc-intro-down 0.3s var(--out) 0.14s both;
-}
-.dc-intro--short:not(.is-wait) .dc-intro__shade::after {
-  animation-duration: 0.12s;
-}
-.dc-intro--short:not(.is-wait) .dc-intro__shade {
-  animation-duration: 0.22s;
-  animation-delay: 0.1s;
+  animation: dc-intro-down 0.22s var(--out) 0.1s both;
 }
 @keyframes dc-intro-line {
   from {

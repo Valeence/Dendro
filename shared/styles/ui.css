@@ -655,6 +655,7 @@
   width: max-content;
   max-width: calc(100vw - 48px);
   transform: translateX(-50%);
+  transition: bottom 0.35s var(--out);
   pointer-events: none;
 }
 .dc-toast {

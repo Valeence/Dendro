@@ -6,7 +6,7 @@ import type { Controller } from '../controller';
 import { IconCheck, IconExternal, IconFolder } from '@dendro/components/icons';
 import { Button, Dialog, Keys, Segmented, Slider, TextButton, Toggle, cx, useHoverPlate, useRetained } from '@dendro/components/ui';
 import { APP_VERSION, DENDRO_WEBSITE_URL, MAX_VIDEO_DURATION_SECONDS } from '../lib/constants';
-import { useI18n } from '../lib/i18n';
+import { dateLocale, useI18n } from '../lib/i18n';
 import { blockTransition } from '@dendro/lib/motion';
 import type { MessageKey } from '../lib/locales/en';
 import type { ShortcutField, UploadDestination } from '../lib/types';
@@ -77,7 +77,7 @@ export const ShortcutButton = ({ ctrl, field }: { ctrl: Controller; field: Short
 const ShortcutRow = ({ ctrl, field, label }: { ctrl: Controller; field: ShortcutField; label: MessageKey }) => {
   const { t } = useI18n();
   return (
-    <Row title={t(label)}>
+    <Row title={t(label)} body={ctrl.refusedShortcuts.includes(field) ? t('settings.shortcut.refused') : undefined}>
       <ShortcutButton ctrl={ctrl} field={field} />
       <TextButton onClick={() => ctrl.resetShortcut(field)}>{t('settings.shortcut.reset')}</TextButton>
     </Row>
@@ -86,14 +86,14 @@ const ShortcutRow = ({ ctrl, field, label }: { ctrl: Controller; field: Shortcut
 
 interface SettingsViewProps {
   ctrl: Controller;
-  /** Section to show on its own when the view opens, for example storage from the status button. */
-  focus?: SectionId | null;
+  /** Section to show on its own, for example storage from the status button. */
+  focus?: { section: SectionId } | null;
 }
 
 export const SettingsView = ({ ctrl, focus }: SettingsViewProps) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { settings } = ctrl;
-  const [shown, setShown] = useState<Shown>(focus ?? 'all');
+  const [shown, setShown] = useState<Shown>(focus?.section ?? 'all');
   const [service, setService] = useState<UploadDestination | null>(null);
   const serviceOrigin = useRef<Element | null>(null);
   const shownService = useRetained(service);
@@ -114,7 +114,7 @@ export const SettingsView = ({ ctrl, focus }: SettingsViewProps) => {
 
   useEffect(() => {
     if (focus) {
-      setShown(focus);
+      setShown(focus.section);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     }
   }, [focus]);
@@ -180,12 +180,13 @@ export const SettingsView = ({ ctrl, focus }: SettingsViewProps) => {
           </Row>
           {ctrl.libraryConfig?.previousAvailable && (
             <Row title={t('settings.storage.previous')} body={t('settings.storage.previous.body')}>
-              <TextButton disabled={!!ctrl.busy} onClick={() => void ctrl.importDendro()}>
-                {t(ctrl.busy === 'library-import' ? 'msg.importing' : 'settings.storage.import')}
+              <TextButton disabled={ctrl.importing} onClick={() => void ctrl.importDendro()}>
+                {t(ctrl.importing ? 'msg.importing' : 'settings.storage.import')}
               </TextButton>
             </Row>
           )}
-          <div className={cx('dc-fold', online && 'is-open')}>
+          {/* React 18 has no typing for `inert`, and an empty string renders the boolean attribute. */}
+          <div className={cx('dc-fold', online && 'is-open')} {...(online ? {} : { inert: '' as unknown as undefined })}>
             <div>
               <Row title={t('settings.storage.services')} stacked>
                 <ul className="dc-services">
@@ -251,7 +252,7 @@ export const SettingsView = ({ ctrl, focus }: SettingsViewProps) => {
           </Row>
           <Row title={t('settings.capture.delay')} body={t('settings.capture.delay.body')}>
             <span className="dc-mono dc-row__value">
-              {delay === 0 ? t('settings.capture.delay.off') : `${Number.isInteger(delay) ? delay : delay.toFixed(1)} s`}
+              {delay === 0 ? t('settings.capture.delay.off') : `${delay.toLocaleString(dateLocale(language))} s`}
             </span>
             <Slider label={t('settings.capture.delay')} min={0} max={10} step={0.5} value={delay} onChange={(value) => ctrl.updateSettings({ delaySeconds: value })} />
           </Row>
@@ -310,11 +311,15 @@ export const SettingsView = ({ ctrl, focus }: SettingsViewProps) => {
 
       <Dialog
         open={service !== null}
-        onClose={() => setService(null)}
+        onClose={() => {
+          // Another service may still be waiting for its page in the browser.
+          if (ctrl.linking === service) ctrl.cancelLinking();
+          setService(null);
+        }}
         origin={() => serviceOrigin.current}
         label={shownService ? t(SERVICES.find((item) => item.id === shownService)!.name) : ''}
         className="dc-servicedialog"
-        locked={ctrl.busy === 'drive-link' || ctrl.busy === 'discord-pair' || ctrl.busy === 'dendro-pair'}
+        locked={ctrl.linking !== null && ctrl.linking === service}
       >
         {shownService && <ServicePanel service={shownService} ctrl={ctrl} />}
       </Dialog>

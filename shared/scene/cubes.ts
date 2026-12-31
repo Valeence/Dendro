@@ -496,7 +496,7 @@ export class CubeField {
       alpha: true,
       antialias: true,
       premultipliedAlpha: true,
-      // The language switch transition (lib/i18n.tsx) copies this canvas with
+      // The language switch transition (lib/languageSweep.ts) copies this canvas with
       // drawImage(), which needs the drawing buffer to be preserved.
       preserveDrawingBuffer: true,
       powerPreference: 'low-power',

@@ -165,7 +165,10 @@ pub(crate) fn stop_video_recording(id: String) -> Result<(), String> {
 #[tauri::command]
 pub(crate) fn cancel_video_recording(id: String) -> Result<(), String> {
     let control = get_video_recording_control(&id)?;
-    control.cancelled.store(true, Ordering::Relaxed);
+    // Once stopped, the file is being completed and is kept.
+    if !control.stopped.load(Ordering::Relaxed) {
+        control.cancelled.store(true, Ordering::Relaxed);
+    }
     Ok(())
 }
 
@@ -216,7 +219,7 @@ fn even_video_dimension(value: u32) -> u32 {
     }
 }
 
-/// Starts a recording and returns once its thread is running. The outcome arrives later as a
+/// Starts a recording and returns once its first picture is recorded. The outcome arrives later as a
 /// `video-recording-finished`, `video-recording-cancelled` or `video-recording-error` event.
 #[tauri::command]
 pub(crate) async fn start_video_recording(
@@ -225,7 +228,9 @@ pub(crate) async fn start_video_recording(
 ) -> Result<VideoRecordingSession, String> {
     #[cfg(target_os = "windows")]
     {
-        windows::start(app, request)
+        tauri::async_runtime::spawn_blocking(move || windows::start(app, request))
+            .await
+            .map_err(err)?
     }
     #[cfg(not(target_os = "windows"))]
     {

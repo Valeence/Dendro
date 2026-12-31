@@ -20,11 +20,12 @@
         "width": 1200,
         "height": 760,
         "center": true,
+        "preventOverflow": true,
         "resizable": false,
         "maximizable": false,
         "decorations": false,
-        "skipTaskbar": true,
         "shadow": true,
+        "browserAcceleratorKeys": false,
         "backgroundColor": "#0b0b0a"
       }
     ],
@@ -59,7 +60,7 @@
       "endpoints": ["https://github.com/Valeence/Dendro/releases/latest/download/latest.json"],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFDRDI3MjAxMTQ2NjgxMzAKUldRd2dXWVVBWExTSEZsc3NnUU95S2laazgyblZoZ0llV2V0eVhuQmFMaEswOUsyMXFhRjFxNm4K",
       "requireSignedVersion": true,
-      "windows": { "installMode": "passive" }
+      "windows": { "installMode": "quiet" }
     }
   }
 }

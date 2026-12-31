@@ -209,31 +209,3 @@ export const IconPreferences = barIcon(
     <circle cx="15" cy="17" r="2.5" />
   </>,
 );
-
-interface FlagProps {
-  className?: string;
-}
-
-/** Flags are inline SVG because Windows does not render flag emoji. */
-export const FlagFr = ({ className }: FlagProps) => (
-  <svg className={className} viewBox="0 0 60 40" aria-hidden="true" focusable="false">
-    <rect width="20" height="40" fill="#0055a4" />
-    <rect x="20" width="20" height="40" fill="#ffffff" />
-    <rect x="40" width="20" height="40" fill="#ef4135" />
-  </svg>
-);
-
-export const FlagEn = ({ className }: FlagProps) => (
-  <svg className={className} viewBox="0 0 60 40" aria-hidden="true" focusable="false">
-    <clipPath id="dc-flag-en">
-      <rect width="60" height="40" />
-    </clipPath>
-    <g clipPath="url(#dc-flag-en)">
-      <rect width="60" height="40" fill="#012169" />
-      <path d="M0 0l60 40M60 0 0 40" stroke="#ffffff" strokeWidth="8" />
-      <path d="M0 0l60 40M60 0 0 40" stroke="#c8102e" strokeWidth="3" />
-      <path d="M30 0v40M0 20h60" stroke="#ffffff" strokeWidth="13" />
-      <path d="M30 0v40M0 20h60" stroke="#c8102e" strokeWidth="8" />
-    </g>
-  </svg>
-);

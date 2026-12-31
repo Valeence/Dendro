@@ -299,7 +299,7 @@ pub(crate) async fn save_capture_as(
 #[tauri::command]
 pub(crate) async fn reveal_in_folder(path: String) -> Result<(), String> {
     if !Path::new(&path).exists() {
-        return Err("File no longer exists".to_string());
+        return Err("Capture file no longer exists".to_string());
     }
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(err)
 }

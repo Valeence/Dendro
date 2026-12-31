@@ -11,6 +11,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use image::{imageops, DynamicImage, ImageOutputFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::{io::Cursor, time::Duration};
+use tauri::{AppHandle, Emitter};
 
 use crate::util::err;
 
@@ -382,6 +383,7 @@ fn native_select_region(
 /// frame of the display, which is also what gets captured.
 #[tauri::command]
 pub(crate) async fn native_area_capture(
+    app: AppHandle,
     cursor_x: Option<i32>,
     cursor_y: Option<i32>,
     quality_scale: f64,
@@ -408,6 +410,7 @@ pub(crate) async fn native_area_capture(
             );
         }
         if selection.delayed && delay > 0.0 {
+            let _ = app.emit_to("main", "capture-delayed", ());
             std::thread::sleep(Duration::from_millis((delay * 1000.0).round() as u64));
         }
         finish_area_capture(&selection.rect, quality_scale)

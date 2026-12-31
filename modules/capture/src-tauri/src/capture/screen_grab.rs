@@ -8,9 +8,8 @@ use super::Screen;
 use image::{imageops, RgbaImage};
 use windows_capture::d3d11::StagingTexture;
 use windows_capture::dxgi_duplication_api::{DxgiDuplicationApi, Error as DuplicationError};
-use windows_sys::Win32::UI::Shell::QUNS_RUNNING_D3D_FULL_SCREEN;
+use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 
-use crate::system::user_notification_state;
 use crate::util::err;
 
 // DXGI_FORMAT values of the 8-bit formats a duplication can return.
@@ -30,7 +29,9 @@ struct DuplicatedFrame {
 }
 
 fn d3d_fullscreen_app_running() -> bool {
-    user_notification_state() == Some(QUNS_RUNNING_D3D_FULL_SCREEN)
+    let mut state = 0;
+    let result = unsafe { SHQueryUserNotificationState(&mut state) };
+    result >= 0 && state == QUNS_RUNNING_D3D_FULL_SCREEN
 }
 
 /// Whether an image is entirely black. A failed grab is exactly zero everywhere while a dark

@@ -23,8 +23,9 @@ import { Button, IconButton, Segmented, Toggle, cx } from '@dendro/components/ui
 import { useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/locales/en';
 import { fileUrl } from '../lib/native';
+import { problemText } from '../lib/problems';
 import type { LibraryItem } from '../lib/types';
-import { captureName, errorMessage, isTypingTarget, matchesShortcut } from '../lib/util';
+import { captureName, isTypingTarget, matchesShortcut } from '../lib/util';
 
 type Tool = 'select' | 'blur' | 'text';
 
@@ -199,7 +200,7 @@ interface VideoEditorProps {
 
 /** Full-window editor for a recorded video. */
 export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const src = fileUrl(item.filePath, item.rev) || '';
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -228,6 +229,8 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
   const [replace, setReplace] = useState(true);
   const [rendering, setRendering] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** Asking whether to leave without saving. */
+  const [leaving, setLeaving] = useState(false);
   const [textColor, setTextColor] = useState(TEXT_COLORS[0]);
   const [textSize, setTextSize] = useState(0.07);
   const [blurStrength, setBlurStrength] = useState(2);
@@ -555,10 +558,11 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
         removeEffect(selected);
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        if (selected) setSelected(null);
+        if (leaving) setLeaving(false);
+        else if (selected) setSelected(null);
         else if (tool !== 'select') setTool('select');
         else if (ctrl.immersive) ctrl.setImmersive(false);
-        else onClose();
+        else if (!changed) onClose();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -584,7 +588,7 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
       const result = await ctrl.renderVideoEdit(item, {
         start: state.start,
         end: state.end,
-        volume: hasAudio ? state.volume : 1,
+        volume: hasAudio ? state.volume : 0,
         frameWidth: width,
         frameHeight: height,
         blurs: state.effects
@@ -619,7 +623,7 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
       onClose();
     } catch (error) {
       setRendering(false);
-      const reason = errorMessage(error, '?');
+      const reason = problemText(error, language);
       // A render cancelled by the user is not an error worth showing.
       if (!/canceled/i.test(reason)) setFailure(reason);
     }
@@ -782,13 +786,27 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
           <IconButton label={`${t('editor.redo')} (${ctrl.settings.redoShortcut})`} onClick={redo} disabled={future.current.length === 0}>
             <IconRedo />
           </IconButton>
-          <label className="dc-annotation-replace" title={t('veditor.replace')}>
-            <Toggle label={t('veditor.replace')} checked={replace} onChange={setReplace} />
-            <span>{t('veditor.replace')}</span>
-          </label>
-          <Button variant="primary" size="sm" disabled={!changed} busy={rendering} onClick={() => void save()}>
-            {replace ? t('veditor.save') : t('veditor.saveCopy')}
-          </Button>
+          {leaving ? (
+            <div className="dc-annotation-leave">
+              {t('editor.leave')}
+              <Button size="sm" onClick={() => setLeaving(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button variant="primary" size="sm" onClick={onClose}>
+                {t('editor.leave.confirm')}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <label className="dc-annotation-replace" title={t('veditor.replace')}>
+                <Toggle label={t('veditor.replace')} checked={replace} onChange={setReplace} />
+                <span>{t('veditor.replace')}</span>
+              </label>
+              <Button variant="primary" size="sm" disabled={!changed} busy={rendering} onClick={() => void save()}>
+                {replace ? t('veditor.save') : t('veditor.saveCopy')}
+              </Button>
+            </>
+          )}
           <IconButton
             label={t('player.fullscreen')}
             onClick={() => ctrl.setImmersive(!ctrl.immersive)}
@@ -796,7 +814,7 @@ export const VideoEditor = ({ ctrl, item, onClose }: VideoEditorProps) => {
           >
             <IconExpand />
           </IconButton>
-          <button type="button" className="dc-close" onClick={onClose} aria-label={t('common.close')}>
+          <button type="button" className="dc-close" onClick={() => (changed ? setLeaving(true) : onClose())} aria-label={t('common.close')}>
             <IconClose size={14} />
           </button>
         </div>

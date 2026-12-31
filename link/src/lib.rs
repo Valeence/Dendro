@@ -9,6 +9,7 @@
 //! window, which avoids showing the desktop between two pages. The page is told about both, so it
 //! can play its entrance as if it had just been opened in the same window ([`arrive`], [`leave`]).
 
+pub mod drag;
 pub mod module;
 
 use std::{
@@ -18,6 +19,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
+#[cfg(windows)]
+use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST};
 
 /// Raised when a module built for an older Dendro can no longer work with this one.
 pub const PROTOCOL: u32 = 1;
@@ -241,6 +244,167 @@ pub fn leave<R: Runtime>(app: &AppHandle<R>) {
     // The page clears itself behind the other window, so its next entrance starts from there.
     std::thread::sleep(Duration::from_millis(60));
     conceal(app);
+    #[cfg(windows)]
+    let _ = app.run_on_main_thread(mark_active);
+}
+
+/// Gives the taskbar button its active mark again: hiding a window of the group removes it.
+#[cfg(windows)]
+fn mark_active() {
+    use windows::Win32::{
+        System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
+        UI::{
+            Shell::{ITaskbarList, TaskbarList},
+            WindowsAndMessaging::GetForegroundWindow,
+        },
+    };
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_invalid() {
+            return;
+        }
+        if let Ok(taskbar) =
+            CoCreateInstance::<_, ITaskbarList>(&TaskbarList, None, CLSCTX_INPROC_SERVER)
+        {
+            if taskbar.HrInit().is_ok() {
+                let _ = taskbar.ActivateTab(window);
+            }
+        }
+    }
+}
+
+/// Hides the main window when nothing takes its place. The page only clears itself afterwards, since
+/// it would be seen doing so.
+pub fn close<R: Runtime>(app: &AppHandle<R>) {
+    conceal(app);
+    let _ = app.emit_to("main", LEAVE_EVENT, ());
+}
+
+/// The display filled by the window in front, when it is a game, a fullscreen video or a
+/// presentation. The shell has an answer of its own, but an overlay on the whole screen, such as
+/// the one that dims it, can change it, and so can the first hour of a new Windows account.
+#[cfg(windows)]
+fn fullscreen_app_display() -> Option<HMONITOR> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{GetMonitorInfoW, MONITORINFO},
+        UI::WindowsAndMessaging::{
+            GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, IsZoomed, GWL_STYLE,
+            WS_THICKFRAME,
+        },
+    };
+
+    let mut class = [0_u16; 16];
+    let mut window = RECT::default();
+    let mut display = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (monitor, length, maximized) = unsafe {
+        let front = GetForegroundWindow();
+        let monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+        if GetWindowRect(front, &mut window) == 0 || GetMonitorInfoW(monitor, &mut display) == 0 {
+            return None;
+        }
+        (
+            monitor,
+            GetClassNameW(front, class.as_mut_ptr(), class.len() as i32),
+            IsZoomed(front) != 0 && GetWindowLongW(front, GWL_STYLE) as u32 & WS_THICKFRAME != 0,
+        )
+    };
+    // The desktop fills the display too, and so does a maximized window when the taskbar hides
+    // itself.
+    let class = String::from_utf16_lossy(&class[..length.max(0) as usize]);
+    let display = display.rcMonitor;
+    let fills = !maximized
+        && !matches!(class.as_str(), "Progman" | "WorkerW")
+        && window.left <= display.left
+        && window.top <= display.top
+        && window.right >= display.right
+        && window.bottom >= display.bottom;
+    fills.then_some(monitor)
+}
+
+/// Whether a game, a fullscreen video or a presentation is in front, on any display.
+pub fn fullscreen_app_active() -> bool {
+    #[cfg(windows)]
+    {
+        fullscreen_app_display().is_some()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Whether such an app is in front on the display of the main window, and so covers it.
+pub fn behind_fullscreen_app<R: Runtime>(app: &AppHandle<R>) -> bool {
+    #[cfg(windows)]
+    {
+        let window = app.get_webview_window("main");
+        let (Some(display), Some(Ok(handle))) =
+            (fullscreen_app_display(), window.map(|window| window.hwnd()))
+        else {
+            return false;
+        };
+        display == unsafe { MonitorFromWindow(handle.0 as _, MONITOR_DEFAULTTONEAREST) }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
+}
+
+/// Whether the main window is the one in front. Its page cannot tell: it keeps the focus of its own
+/// program behind the window of another one.
+pub fn in_front<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        window
+            .hwnd()
+            .is_ok_and(|handle| handle.0 as isize == unsafe { GetForegroundWindow() } as isize)
+    }
+    #[cfg(not(windows))]
+    {
+        window.is_focused().unwrap_or(false)
+    }
+}
+
+/// Shows the main window again without the user asking for it. Taking the focus from a fullscreen
+/// game, or appearing in front of it, would take the player out of it.
+pub fn put_back<R: Runtime>(app: &AppHandle<R>) {
+    if !fullscreen_app_active() {
+        present(app, None);
+        return;
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    #[cfg(windows)]
+    let behind = behind_fullscreen_app(app);
+    // A window that accepts the focus takes it when it is shown.
+    let _ = window.set_focusable(false);
+    let _ = window.show();
+    #[cfg(windows)]
+    if behind {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        };
+        let shown = window.clone();
+        // Windows are shown on the main thread, so this comes after.
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(handle) = shown.hwnd() {
+                let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+                unsafe { SetWindowPos(handle.0 as _, HWND_BOTTOM, 0, 0, 0, 0, flags) };
+            }
+        });
+    }
+    let _ = window.set_focusable(true);
 }
 
 /// Shows, restores and focuses the main window.
@@ -249,13 +413,12 @@ pub fn present<R: Runtime>(app: &AppHandle<R>, place: Option<Place>) {
         return;
     };
     if let Some(Place { x, y }) = place {
+        // A window filling the screen would keep doing so from the new position.
+        let _ = window.set_fullscreen(false);
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
-    // Show and restore before adding the taskbar button back, so the button always belongs to a
-    // window that can be activated.
     let _ = window.show();
     let _ = window.unminimize();
-    let _ = window.set_skip_taskbar(false);
     let _ = window.set_focus();
     // After a monitor change the window can end up outside every display.
     if !on_a_monitor(&window) {
@@ -263,13 +426,10 @@ pub fn present<R: Runtime>(app: &AppHandle<R>, place: Option<Place>) {
     }
 }
 
-/// Hides the main window and its taskbar button.
+/// Hides the main window. Windows removes its taskbar button by itself.
 pub fn conceal<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        // The window is hidden before its taskbar button is removed. In the reverse order, an
-        // interruption between the two calls can leave a button that does nothing.
         let _ = window.hide();
-        let _ = window.set_skip_taskbar(true);
     }
 }
 

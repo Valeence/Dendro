@@ -955,6 +955,8 @@ pub(crate) fn allow_library_asset_dirs(app: &AppHandle) {
         return;
     };
     allow_asset_dir(app, &paths.app_data.join("library"));
+    // A recording that could not be saved is still played from there.
+    allow_asset_dir(app, &paths.app_data.join("recordings"));
     for dir in paths.roots() {
         allow_asset_dir(app, &dir);
     }

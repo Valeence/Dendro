@@ -1,6 +1,6 @@
 // Home view. Shows the latest capture (or a voxel illustration while there is none) next to the four
 // capture actions and the current save destination.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Controller } from '../controller';
 import { CubeStage } from '@dendro/components/CubeStage';
 import {
@@ -25,7 +25,7 @@ import {
   IconShrink,
   IconWarning,
 } from '@dendro/components/icons';
-import { Dialog, IconButton, Keys, Menu, Tag, cx, type MenuItem } from '@dendro/components/ui';
+import { Button, Dialog, IconButton, Keys, Menu, Tag, cx, type MenuItem } from '@dendro/components/ui';
 import { VideoPlayer } from '../components/VideoPlayer';
 import { CompressPanel } from './Compress';
 import { GIF_EXPORT_MAX_DURATION_MS, VIDEO_FRAME_RATE } from '../lib/constants';
@@ -33,6 +33,7 @@ import { relativeTime, useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/locales/en';
 import { absorbInto } from '@dendro/lib/motion';
 import { fileUrl } from '../lib/native';
+import type { LibraryItem, ShortcutField } from '../lib/types';
 import { captureName, dataUrl, durationLabel, fileSizeLabel, formatLabel, isVideo, onlineUrl, shortPath } from '../lib/util';
 
 interface CaptureViewProps {
@@ -48,14 +49,18 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const [compressing, setCompressing] = useState(false);
+  // The capture itself, since a new one can take its place while the question is open.
+  const [deleting, setDeleting] = useState<LibraryItem | null>(null);
   const item = latest?.item ?? null;
+  // The sizes shown in the compression window would be those of the previous one.
+  useEffect(() => setCompressing(false), [item?.id]);
   const video = isVideo(item);
 
-  const actions: Array<{ icon: React.ReactNode; label: MessageKey; hint: MessageKey; shortcut: string; run: () => void }> = [
-    { icon: <IconArea size={18} />, label: 'capture.area', hint: 'capture.area.hint', shortcut: settings.areaShortcut, run: () => void ctrl.startAreaCapture() },
-    { icon: <IconScreen size={18} />, label: 'capture.screen', hint: 'capture.screen.hint', shortcut: settings.fullscreenShortcut, run: () => void ctrl.startScreen('image', 'window') },
-    { icon: <IconRecordArea size={18} />, label: 'capture.recordArea', hint: 'capture.recordArea.hint', shortcut: settings.videoAreaShortcut, run: () => void ctrl.startAreaRecording() },
-    { icon: <IconRecordScreen size={18} />, label: 'capture.recordScreen', hint: 'capture.recordScreen.hint', shortcut: settings.videoFullscreenShortcut, run: () => void ctrl.startScreen('video', 'window') },
+  const actions: Array<{ icon: React.ReactNode; label: MessageKey; hint: MessageKey; shortcut: ShortcutField; run: () => void }> = [
+    { icon: <IconArea size={18} />, label: 'capture.area', hint: 'capture.area.hint', shortcut: 'areaShortcut', run: () => void ctrl.startAreaCapture() },
+    { icon: <IconScreen size={18} />, label: 'capture.screen', hint: 'capture.screen.hint', shortcut: 'fullscreenShortcut', run: () => void ctrl.startScreen('image', 'window') },
+    { icon: <IconRecordArea size={18} />, label: 'capture.recordArea', hint: 'capture.recordArea.hint', shortcut: 'videoAreaShortcut', run: () => void ctrl.startAreaRecording() },
+    { icon: <IconRecordScreen size={18} />, label: 'capture.recordScreen', hint: 'capture.recordScreen.hint', shortcut: 'videoFullscreenShortcut', run: () => void ctrl.startScreen('video', 'window') },
   ];
 
   const media = (() => {
@@ -63,7 +68,7 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
     if (video) {
       const src = item.fileExists ? fileUrl(item.filePath, item.rev) : undefined;
       const poster = fileUrl(item.thumbPath, item.rev);
-      if (src) return <VideoPlayer src={src} poster={poster} videoRef={videoRef} />;
+      if (src) return <VideoPlayer src={src} poster={poster} silent={item.hasAudio === false} videoRef={videoRef} />;
       return poster ? <img src={poster} alt="" draggable={false} /> : <IconVideo size={40} />;
     }
     const src = latest?.pngBase64 ? dataUrl(latest.pngBase64) : fileUrl(item.fileExists ? item.filePath : item.thumbPath, item.rev);
@@ -90,7 +95,7 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
           disabled: !item.fileExists || item.fileSize === 0 || Boolean(ctrl.compressing[item.id]),
           onSelect: () => setCompressing(true),
         },
-        { id: 'delete', label: t('action.delete'), icon: <IconTrash size={14} />, danger: true, onSelect: () => void ctrl.deleteItem(item) },
+        { id: 'delete', label: t('action.delete'), icon: <IconTrash size={14} />, danger: true, onSelect: () => setDeleting(item) },
       ]
     : [];
 
@@ -133,7 +138,7 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
                     {formatLabel(item)} · {fileSizeLabel(item.fileSize, language)}
                   </Tag>
                 )}
-                {video ? <Tag>{durationLabel(item.durationMs)}</Tag> : <Tag>{t('capture.copiedPng')}</Tag>}
+                {video ? <Tag>{durationLabel(item.durationMs)}</Tag> : latest?.copied ? <Tag>{t('capture.copiedPng')}</Tag> : null}
                 {item.ocrText ? <Tag>OCR</Tag> : null}
               </div>
               <div className="dc-latest__tools">
@@ -211,7 +216,14 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
                 <span className="dc-actions__icon">{action.icon}</span>
                 <span className="dc-actions__copy">
                   <strong>{t(action.label)}</strong>
-                  <Keys shortcut={action.shortcut} />
+                  {ctrl.refusedShortcuts.includes(action.shortcut) ? (
+                    <span className="dc-actions__refused" title={t('msg.shortcutFailed', { shortcut: settings[action.shortcut] })}>
+                      <Keys shortcut={settings[action.shortcut]} />
+                      <IconWarning size={12} />
+                    </span>
+                  ) : (
+                    <Keys shortcut={settings[action.shortcut]} />
+                  )}
                 </span>
                 <IconArrowRight className="dc-arrow" size={14} />
               </button>
@@ -234,7 +246,7 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
           </button>
           <div className="dc-recnote">
             <span className="dc-mono">
-              {t('capture.video.max', { duration: durationLabel(settings.videoDurationSeconds * 1000) })} · {VIDEO_FRAME_RATE} fps
+              {t('capture.video.max', { duration: durationLabel(settings.videoDurationSeconds * 1000), rate: VIDEO_FRAME_RATE })}
             </span>
             <button
               type="button"
@@ -258,6 +270,34 @@ export const CaptureView = ({ ctrl, onOpenViewer, onOpenSettings }: CaptureViewP
           {compressing && <CompressPanel ctrl={ctrl} item={item} onDone={() => setCompressing(false)} />}
         </Dialog>
       )}
+      <Dialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        origin={() => moreRef.current}
+        label={t('action.delete')}
+        className="dc-deletedialog"
+      >
+        <div className="dc-viewer__confirm">
+          <strong>{t('viewer.delete.title')}</strong>
+          <p>{t('viewer.delete.body')}</p>
+          <div>
+            <Button size="sm" onClick={() => setDeleting(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setDeleting(null);
+                // The dialog can still be clicked while it closes.
+                if (deleting) void ctrl.deleteItem(deleting);
+              }}
+            >
+              {t('viewer.delete.confirm')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 };

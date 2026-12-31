@@ -9,8 +9,9 @@ use std::{
 };
 
 use dendro_link::{
-    arrive, conceal, hand_over_focus, leave, place_of, present, Arrival, BrightnessChange, Place,
-    State, Tab, ToHub, ToModule, PROTOCOL, STATE_EVENT,
+    arrive, behind_fullscreen_app, close, conceal, fullscreen_app_active, hand_over_focus, leave,
+    place_of, present, put_back, Arrival, BrightnessChange, Place, State, Tab, ToHub, ToModule,
+    PROTOCOL, STATE_EVENT,
 };
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_updater::Update;
@@ -252,7 +253,7 @@ impl Hub {
             Message::Open { route, place, here } => self.open(route, place, here),
             Message::Reveal => self.reveal(),
             Message::Closed => {
-                leave(&self.app);
+                close(&self.app);
                 self.window = None;
                 self.awaited = None;
             }
@@ -583,11 +584,17 @@ impl Hub {
                 }
             }
             ToHub::StepAside => {
-                let own = Window::Module(id.clone());
-                // A minimized window is not in the way, and must not come back from there.
-                let minimized =
-                    self.window == Some(Window::Dendro) && self.dendro_place().is_none();
-                let hidden = self.window.take_if(|window| *window != own && !minimized);
+                let stays = match &self.window {
+                    // Minimized or behind a game, it is not in the way, and bringing it back would
+                    // change that.
+                    Some(Window::Dendro) => {
+                        self.dendro_place().is_none() || behind_fullscreen_app(&self.app)
+                    }
+                    // Only that module knows where its window is.
+                    Some(Window::Module(other)) => *other == id || fullscreen_app_active(),
+                    None => true,
+                };
+                let hidden = self.window.take_if(|_| !stays);
                 match &hidden {
                     Some(Window::Dendro) => {
                         conceal(&self.app);
@@ -615,7 +622,7 @@ impl Hub {
             }
             ToHub::StepBack => match self.aside.take() {
                 Some(Window::Dendro) if self.window.is_none() => {
-                    present(&self.app, None);
+                    put_back(&self.app);
                     self.window = Some(Window::Dendro);
                 }
                 Some(Window::Module(other)) if self.window.is_none() => {
@@ -623,7 +630,15 @@ impl Hub {
                 }
                 _ => {}
             },
-            ToHub::Busy { busy } => program.busy = busy,
+            ToHub::Busy { busy } => {
+                program.busy = busy;
+                // What was refused can now be done.
+                let over = |problem: &mut Problem| !busy && *problem == Problem::Busy;
+                self.store.problem.take_if(over);
+                if let Some(entry) = self.store.entry(&id) {
+                    entry.problem.take_if(over);
+                }
+            }
             ToHub::Open { route, place } => self.open(route, place, false),
             ToHub::Brightness { change } => self.change_brightness(change),
             ToHub::Language { language } => self.handle(Message::Language(language)),
@@ -848,6 +863,14 @@ impl Hub {
                 self.store.list(&self.published, &self.installed);
             }
             Err(problem) => self.store.problem = Some(problem),
+        }
+        for entry in &mut self.store.modules {
+            // Without its program, the page of the module needs the problem to offer to start it.
+            if entry.installed.is_none() || self.programs.contains_key(&entry.id) {
+                entry
+                    .problem
+                    .take_if(|problem| *problem != Problem::Stopped);
+            }
         }
         let next = if self.store.problem.is_none() {
             let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);

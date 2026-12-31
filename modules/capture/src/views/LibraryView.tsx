@@ -51,7 +51,6 @@ import { CompressPanel } from './Compress';
 
 /** Cards rendered per batch; more are added as the list scrolls. */
 const PAGE_SIZE = 60;
-const DAY_MS = 86_400_000;
 /** Cards past this index share the last entrance delay, so long lists do not wait to appear. */
 const MAX_STAGGER = 18;
 
@@ -63,11 +62,12 @@ const captureKindKey = (item: LibraryItem): MessageKey =>
 const groupLabel = (iso: string, language: Language, t: (key: MessageKey) => string): string => {
   const date = new Date(iso);
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  // Counted on the calendar, since a day has 23 or 25 hours when the clocks change.
+  const daysAgo = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  if (day === today) return t('library.group.today');
-  if (day === today - DAY_MS) return t('library.group.yesterday');
-  if (day > today - 7 * DAY_MS) return t('library.group.week');
+  if (day === daysAgo(0)) return t('library.group.today');
+  if (day === daysAgo(1)) return t('library.group.yesterday');
+  if (day > daysAgo(7)) return t('library.group.week');
   const label = date.toLocaleDateString(dateLocale(language), { month: 'long', year: 'numeric' });
   return label.charAt(0).toUpperCase() + label.slice(1);
 };
@@ -152,7 +152,8 @@ export const LibraryView = ({ ctrl, onOpenViewer }: LibraryViewProps) => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [deferredQuery, kind]);
 
-  // Render another batch when the sentinel after the last card is within 600 px of the visible list.
+  // Render another batch when the sentinel after the last card is within 600 px of the visible list. A
+  // search or a filter builds the list again, with a new sentinel.
   useEffect(() => {
     const sentinel = sentinelRef.current;
     const root = scrollRef.current;
@@ -165,12 +166,12 @@ export const LibraryView = ({ ctrl, onOpenViewer }: LibraryViewProps) => {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hits.length]);
+  }, [deferredQuery, hits.length, kind]);
 
   // Ctrl+K or Ctrl+F focuses the search field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && (event.key === 'k' || event.key === 'f')) {
+      if ((event.ctrlKey || event.metaKey) && ['k', 'f'].includes(event.key.toLowerCase())) {
         event.preventDefault();
         inputRef.current?.focus();
         inputRef.current?.select();
@@ -232,7 +233,7 @@ export const LibraryView = ({ ctrl, onOpenViewer }: LibraryViewProps) => {
             }}
           />
           {query ? (
-            <button type="button" className="dc-search__clear" onClick={() => setQuery('')} aria-label={t('common.close')}>
+            <button type="button" className="dc-search__clear" onClick={() => setQuery('')} aria-label={t('library.search.clear')}>
               <IconClose size={12} />
             </button>
           ) : (
@@ -265,7 +266,7 @@ export const LibraryView = ({ ctrl, onOpenViewer }: LibraryViewProps) => {
             </div>
           )}
           <span className="dc-mono dc-library__count">
-            {ctrl.indexing ? (
+            {ctrl.indexing && !searching ? (
               <>
                 <BusyCube />
                 {t('library.indexing', ctrl.indexing)}
@@ -432,7 +433,7 @@ const ViewerDetails = ({ ctrl, item, online, hasFull, heavy, reading, onCompress
         )}
         <Tag>{item.width} × {item.height}</Tag>
         {video && <Tag>{durationLabel(item.durationMs)}</Tag>}
-        <Tag>{kind}</Tag>
+        {!video && <Tag>{kind}</Tag>}
       </div>
       {heavy && (
         <p className="dc-viewer__heavy">
@@ -456,17 +457,9 @@ const ViewerDetails = ({ ctrl, item, online, hasFull, heavy, reading, onCompress
                 <span title={item.filePath}>{fileName}</span>
               ) : (
                 <button type="button" className="dc-viewer__path" onClick={() => ctrl.revealItem(item)} title={item.filePath}>
-                  {fileName}
+                  <span>{fileName}</span>
                 </button>
               )}
-            </dd>
-          </>
-        )}
-        {item.fileSize > 0 && (
-          <>
-            <dt>{t('viewer.weight')}</dt>
-            <dd>
-              {fileSizeLabel(item.fileSize, language)} · {formatLabel(item)}
             </dd>
           </>
         )}
@@ -500,7 +493,7 @@ const ViewerDetails = ({ ctrl, item, online, hasFull, heavy, reading, onCompress
           ) : item.ocrText ? (
             <pre>{item.ocrText}</pre>
           ) : (
-            <p className="dc-viewer__muted">{t(item.ocrState === 'none' ? 'viewer.text.none' : 'viewer.text.pending')}</p>
+            <p className="dc-viewer__muted">{t(item.ocrState === 'none' ? 'viewer.text.none' : item.ocrState === 'failed' ? 'viewer.text.failed' : 'viewer.text.pending')}</p>
           )}
         </div>
       )}
@@ -615,7 +608,7 @@ export const Viewer = ({ ctrl, state, onNavigate, onClose }: ViewerProps) => {
         <div className="dc-viewer__media">
           {video ? (
             item.fileExists && item.filePath ? (
-              <VideoPlayer src={fileUrl(item.filePath, item.rev) || ''} poster={fileUrl(item.thumbPath, item.rev)} videoRef={videoRef} />
+              <VideoPlayer src={fileUrl(item.filePath, item.rev) || ''} poster={fileUrl(item.thumbPath, item.rev)} silent={item.hasAudio === false} videoRef={videoRef} />
             ) : (
               <img src={fileUrl(item.thumbPath, item.rev)} alt="" draggable={false} />
             )

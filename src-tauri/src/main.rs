@@ -106,6 +106,7 @@ fn run() -> tauri::Result<()> {
                 tell(app, Message::Reveal);
             }
         }))
+        .plugin(dendro_link::drag::plugin())
         .plugin(shortcut)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

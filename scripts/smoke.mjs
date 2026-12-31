@@ -13,6 +13,8 @@ const DEBUG_PORT = 9222;
 const folder = join(LOCALAPPDATA, 'Dendro');
 const data = join(LOCALAPPDATA, 'com.dendrostudios.dendro');
 const windowsKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion';
+const debugKey = 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
+const debugArguments = `--remote-debugging-port=${DEBUG_PORT} --remote-allow-origins=*`;
 const { modules } = readJson(join(output, 'feed/modules.json'));
 const programs = ['Dendro', ...modules.map(({ exe }) => exe.replace(/\.exe$/, ''))];
 
@@ -82,12 +84,21 @@ const install = () => {
   }
 };
 
+/**
+ * Lets this script talk to the page of Dendro, or takes this right away again. Run as administrator,
+ * as on GitHub, WebView2 only obeys this key. Otherwise only the variable of `open` is within reach.
+ */
+const allowDebug = (on) =>
+  powershell(`$ErrorActionPreference = 'SilentlyContinue'
+    ${on ? `New-Item -Force '${debugKey}'; Set-ItemProperty '${debugKey}' Dendro.exe '${debugArguments}'` : `Remove-ItemProperty '${debugKey}' Dendro.exe`}
+    exit 0`);
+
 const open = async (feed) => {
   const dendro = spawn(join(folder, 'Dendro.exe'), {
     env: {
       ...process.env,
       DENDRO_FEED: feed,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT} --remote-allow-origins=*`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: debugArguments,
     },
     stdio: 'ignore',
   });
@@ -159,6 +170,7 @@ await main(async () => {
   let page;
   try {
     install();
+    allowDebug(true);
     const opened = await open(feed.address);
     page = opened.page;
     photograph('dendro');
@@ -174,6 +186,7 @@ await main(async () => {
     throw error;
   } finally {
     page?.close();
+    allowDebug(false);
     feed.close();
   }
 });

@@ -12,31 +12,25 @@ pub(crate) struct ActiveWindowContext {
     window_title: Option<String>,
 }
 
-/// The shell's view of what the user is doing, as a `QUNS_*` value, or `None` when the query fails.
-#[cfg(target_os = "windows")]
-pub(crate) fn user_notification_state() -> Option<i32> {
-    use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
-    let mut state = 0;
-    (unsafe { SHQueryUserNotificationState(&mut state) } >= 0).then_some(state)
-}
-
 /// Whether a game, a fullscreen video or a presentation is using the screen. The frontend checks
 /// this before showing its window after a shortcut capture, since a window appearing over a
 /// fullscreen game would take the player out of it.
 #[tauri::command]
 pub(crate) async fn fullscreen_app_active() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        use windows_sys::Win32::UI::Shell::{QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN};
-        matches!(
-            user_notification_state(),
-            Some(QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN)
-        )
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        false
-    }
+    dendro_link::fullscreen_app_active()
+}
+
+/// Whether it covers Capture's own window, which is then not in the way of a capture. It can also be
+/// on another display.
+#[tauri::command]
+pub(crate) async fn behind_fullscreen_app(app: AppHandle) -> bool {
+    dendro_link::behind_fullscreen_app(&app)
+}
+
+/// Whether Capture's own window is in front, and so has to come back there after a capture.
+#[tauri::command]
+pub(crate) async fn main_window_in_front(app: AppHandle) -> bool {
+    dendro_link::in_front(&app)
 }
 
 /// The operating system name, such as `windows` or `macos`.
@@ -45,10 +39,15 @@ pub(crate) fn platform_label() -> &'static str {
     std::env::consts::OS
 }
 
-/// Shows the window again after a capture, in place of the one that was visible.
+/// Shows the window in place of the one that was visible: again after a capture, or `forward` when
+/// the user asked for it.
 #[tauri::command]
-pub(crate) fn present_main_window(app: AppHandle) {
-    dendro_link::module::come_forward(&app);
+pub(crate) fn present_main_window(app: AppHandle, forward: bool) {
+    if forward {
+        dendro_link::module::come_forward(&app);
+    } else {
+        dendro_link::module::come_back(&app);
+    }
 }
 
 /// Title of the foreground window and file name of its program, without the extension.

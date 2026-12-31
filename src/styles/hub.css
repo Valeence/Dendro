@@ -30,6 +30,8 @@
 .hub-stage canvas {
   position: relative;
   min-height: 0;
+  /* The cubes that fly past the edge fade instead of being cut. */
+  mask: linear-gradient(to right, transparent, #000 8%);
 }
 
 .hub-page h1 {
@@ -57,8 +59,8 @@
 .hub-list {
   flex: 0 1 auto;
   min-height: 0;
-  margin: 28px -12px 0;
-  padding: 0 12px;
+  margin: 28px -12px -12px;
+  padding: 0 12px 12px;
   overflow: auto;
   /* The last rows fade while there is more to scroll to. */
   mask: linear-gradient(#000 calc(100% - 40px), transparent) no-repeat 0 0 / 100% calc(100% + 40px);
@@ -287,6 +289,11 @@ button.hub-row__head:focus-visible {
 /* Most of the time the window of the module is there before this can be read. */
 .hub-wait.is-late {
   animation-delay: 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-wait.is-late {
+    animation-delay: 0.3s !important;
+  }
 }
 .hub-wait p {
   display: flex;

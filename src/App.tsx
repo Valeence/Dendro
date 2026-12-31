@@ -82,7 +82,7 @@ export const App = () => {
           )}
         </main>
       </div>
-      {intro && <Intro pace="short" onReveal={() => setRevealed(true)} onDone={() => setIntro(false)} />}
+      {intro && <Intro onReveal={() => setRevealed(true)} onDone={() => setIntro(false)} />}
     </>
   );
 };

@@ -17,6 +17,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+use ::windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
 use wasapi::{
     deinitialize, initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat,
 };
@@ -47,6 +48,9 @@ const TICK: Duration = Duration::from_millis(15);
 
 /// A capture normally sends its first frame at once.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Longest wait for a recording to be under way, with the time Windows takes to prepare the encoder.
+const START_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long a still screen goes without a frame before the last one is sent again. The encoder
 /// takes pictures and sound in turn, and must not wait long for either.
@@ -84,6 +88,8 @@ struct VideoRecorderFlags {
     crop: VideoCrop,
     frame_rate: u32,
     control: Arc<VideoRecordingControl>,
+    /// Told once the first picture is recorded.
+    ready: mpsc::Sender<()>,
     /// Absent for a recording without sound.
     audio: Option<mpsc::Receiver<AudioChunk>>,
 }
@@ -98,6 +104,7 @@ struct AudioChunk {
 struct VideoRecorder {
     encoder: Option<VideoEncoder>,
     control: Arc<VideoRecordingControl>,
+    ready: mpsc::Sender<()>,
     crop: VideoCrop,
     /// Target time between encoded frames.
     frame_interval: Duration,
@@ -175,6 +182,8 @@ impl VideoRecorder {
             return Err("The display sent no picture to record".to_string());
         }
         self.send_audio(duration)?;
+        // The encoder shows the last picture for as long as the one before it.
+        self.send_picture(duration.saturating_sub(self.frame_interval))?;
         self.send_picture(duration)?;
         match self.encoder.take() {
             Some(encoder) => encoder.finish().map_err(err),
@@ -230,6 +239,7 @@ impl GraphicsCaptureApiHandler for VideoRecorder {
         Ok(Self {
             encoder: Some(encoder),
             control: flags.control,
+            ready: flags.ready,
             crop: flags.crop,
             frame_interval: Duration::from_secs(1) / flags.frame_rate,
             next_frame_due: None,
@@ -277,7 +287,11 @@ impl GraphicsCaptureApiHandler for VideoRecorder {
             crop.height,
             &mut self.picture,
         )?;
-        self.send_picture(elapsed)
+        self.send_picture(elapsed)?;
+        if first {
+            let _ = self.ready.send(());
+        }
+        Ok(())
     }
 }
 
@@ -285,8 +299,9 @@ impl GraphicsCaptureApiHandler for VideoRecorder {
 /// supports it. `windows-capture` rejects a setting the system lacks, and the recording would not
 /// start at all.
 ///
-/// - Hiding the capture border needs Windows 11 or Windows Server 2022 (build 20348). On Windows
-///   10 the system draws its yellow border around the display while recording.
+/// - Hiding the capture border needs Windows 11 or Windows Server 2022 (build 20348), and
+///   [`allow_borderless`]. On Windows 10 the system draws its yellow border around the display
+///   while recording.
 /// - The minimum update interval needs Windows 11 24H2 (build 26100). Without it,
 ///   only `pace_frame` holds frames back.
 /// - Choosing whether the cursor is captured needs Windows 10 2004 (build 19041). Older builds
@@ -432,6 +447,14 @@ fn record_loopback(
     Ok(())
 }
 
+/// Asks Windows for the right to record without its yellow border. It is granted without a question,
+/// but the border stays when nobody asks.
+fn allow_borderless() {
+    // Older versions of Windows do not know the request.
+    let _ = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
+        .and_then(|request| request.join());
+}
+
 /// Runs a recording until it is stopped, canceled or `limit` long, and returns its duration.
 fn record(
     monitor: Monitor,
@@ -439,6 +462,7 @@ fn record(
     limit: Duration,
 ) -> Result<Duration, String> {
     let control = flags.control.clone();
+    allow_borderless();
     let options = CaptureOptions::supported(flags.frame_rate);
     let capture = VideoRecorder::start_free_threaded(Settings::new(
         monitor,
@@ -485,8 +509,9 @@ fn with_com<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     result
 }
 
-/// Starts a recording on its own thread. The duration is clamped to 1 to 120 seconds and the frame
-/// rate to 1 to 30 fps.
+/// Starts a recording on its own thread, and returns once it is under way: stopped before its first
+/// picture, it would be empty. The duration is clamped to 1 to 120 seconds and the frame rate to 1
+/// to 30 fps.
 pub(super) fn start(
     app: AppHandle,
     request: VideoRecordingRequest,
@@ -508,6 +533,7 @@ pub(super) fn start(
 
     let session = VideoRecordingSession { id: id.clone() };
     let control = registration.control.clone();
+    let (ready, first_picture) = mpsc::channel();
     thread::Builder::new()
         .name("Capture recorder".to_string())
         .spawn(move || {
@@ -528,6 +554,8 @@ pub(super) fn start(
                 crop,
                 frame_rate,
                 control: control.clone(),
+                // This thread keeps the original, so a failure is announced before `start` returns.
+                ready: ready.clone(),
                 audio,
             };
             let result = with_com(|| record(monitor, flags, limit));
@@ -571,6 +599,8 @@ pub(super) fn start(
             let _ = app.emit(event, VideoRecordingProblem { id, message });
         })
         .map_err(|error| format!("Could not start video recording: {error}"))?;
+    // Fails at once when the recording has already ended. Its event tells why.
+    let _ = first_picture.recv_timeout(START_TIMEOUT);
     Ok(session)
 }
 

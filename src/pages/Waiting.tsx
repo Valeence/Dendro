@@ -1,5 +1,5 @@
 // Shown in place of a module until its own window is there, or when it has stopped.
-import { Button, BusyCube, TextButton } from '@dendro/components/ui';
+import { Button, BusyCube, TextButton, cx } from '@dendro/components/ui';
 import type { Language } from '@dendro/lib/hub';
 import { store, type ModuleEntry } from '../lib/store';
 import { texts } from '../lib/texts';
@@ -21,11 +21,12 @@ export const Waiting = ({ entry, language, onOpen }: WaitingProps) => {
     // The program may only work with the Dendro it was made for, so its update goes first.
     const outdated = isOutdated(entry);
     const newer = problem === 'newer';
+    const stopped = problem === 'stopped';
     return (
-      <div className="hub-wait" role="alert">
-        <h1>{t.waiting.stopped(title)}</h1>
+      <div className={cx('hub-wait', !stopped && 'is-late')} role="alert">
+        <h1>{stopped ? t.waiting.stopped(title) : t.modules.problem}</h1>
         <p>
-          {problem !== 'stopped'
+          {!stopped
             ? t.problem(problem, title)
             : outdated
               ? t.waiting.outdatedHint

@@ -29,8 +29,23 @@ use crate::util::{err, has_extension, path_string, unique_stamp};
 /// Cancel flags of running FFmpeg jobs, keyed by capture id.
 static COMPRESS_CANCEL: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
 
+/// Keeps a GIF light enough to be sent: 12 images per second, at most 960 pixels wide, and colors
+/// chosen for what moves.
+const GIF_FILTER: &str = "fps=12,scale='min(960,iw)':-1:flags=lanczos,split[s0][s1];\
+    [s0]palettegen=stats_mode=diff[p];\
+    [s1][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle";
+
 fn running_jobs() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     COMPRESS_CANCEL.get_or_init(Default::default)
+}
+
+/// Registers the cancel flag of a job, so `library_compress_cancel` reaches it from now on.
+fn register_job(id: &str) -> Arc<AtomicBool> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Ok(mut running) = running_jobs().lock() {
+        running.insert(id.to_string(), cancel.clone());
+    }
+    cancel
 }
 
 #[derive(Debug, Deserialize)]
@@ -44,6 +59,10 @@ pub(crate) struct CompressRequest {
     max_dimension: Option<u32>,
     /// Length of a video, used to report progress.
     duration_ms: Option<u64>,
+    /// The video was recorded without sound. Its sound track is empty, and FFmpeg would wait for it
+    /// until the end before reporting any progress.
+    #[serde(default)]
+    silent: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -300,42 +319,38 @@ fn compress_video(
         crf,
         "-pix_fmt",
         "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        audio,
         "-movflags",
         "+faststart",
     ]);
+    if request.silent {
+        command.arg("-an");
+    } else {
+        command.args(["-c:a", "aac", "-b:a", audio]);
+    }
     run_ffmpeg_job(
         app,
         &request.id,
+        &register_job(&request.id),
         command,
         &output,
         request.duration_ms.unwrap_or(0) as f64 / 1000.0,
         "Compression canceled",
-        "FFmpeg could not compress this recording",
     )?;
     Ok((output, width, height))
 }
 
 /// Runs an FFmpeg job that writes `output`, emitting `compress-progress` events for `id` until it
-/// finishes or is canceled through `library_compress_cancel`. The output is deleted when the job
-/// fails or is canceled, and the error is `canceled`, or `failed` followed by FFmpeg's last error
-/// line.
+/// finishes or its `cancel` flag is set. The output is deleted when the job fails or is canceled, and
+/// the error is `canceled`, or includes FFmpeg's last error line.
 fn run_ffmpeg_job(
     app: &AppHandle,
     id: &str,
+    cancel: &AtomicBool,
     mut command: Command,
     output: &Path,
     duration_seconds: f64,
     canceled: &str,
-    failed: &str,
 ) -> Result<(), String> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    if let Ok(mut running) = running_jobs().lock() {
-        running.insert(id.to_string(), cancel.clone());
-    }
     command
         .args(["-progress", "pipe:1", "-nostats"])
         .arg(output)
@@ -407,12 +422,8 @@ fn run_ffmpeg_job(
             .lines()
             .rev()
             .find(|line| !line.trim().is_empty())
-            .unwrap_or("");
-        return Err(if reason.is_empty() {
-            failed.to_string()
-        } else {
-            format!("{failed}: {reason}")
-        });
+            .unwrap_or("unknown error");
+        return Err(format!("FFmpeg could not process this capture: {reason}"));
     }
     Ok(())
 }
@@ -429,6 +440,7 @@ pub(crate) async fn video_edit_render(
     tauri::async_runtime::spawn_blocking(move || {
         let paths = LibraryPaths::of(&app)?;
         let id = library_entry_id(&request.id)?.to_string();
+        let cancel = register_job(&id);
         let entry = paths.existing_entry(&id)?;
         let source = entry
             .file_path
@@ -516,11 +528,11 @@ pub(crate) async fn video_edit_render(
         let result = run_ffmpeg_job(
             &app,
             &id,
+            &cancel,
             command,
             &output,
             duration,
             "Editing canceled",
-            "FFmpeg could not render this video",
         );
         for picture in overlays {
             let _ = fs::remove_file(picture);
@@ -663,18 +675,19 @@ pub(crate) async fn export_video_gif(
         return Err("GIF export expects a local MP4 recording".to_string());
     }
     let output = source.with_extension("gif");
+    // Renamed once complete, so a failed export leaves the previous GIF alone.
+    let partial = source.with_extension(format!("part{}.gif", unique_stamp()));
     tauri::async_runtime::spawn_blocking(move || {
         let mut command = ffmpeg_command()?;
         command
             .arg("-i")
             .arg(&source)
-            .args([
-                "-vf",
-                "fps=12,scale=iw:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
-            ])
-            .arg(&output);
-        if let Err(error) = run_ffmpeg(command) {
-            let _ = fs::remove_file(&output);
+            .args(["-vf", GIF_FILTER])
+            .arg(&partial);
+        if let Err(error) =
+            run_ffmpeg(command).and_then(|()| fs::rename(&partial, &output).map_err(err))
+        {
+            let _ = fs::remove_file(&partial);
             return Err(error);
         }
         Ok(GifExportResult {

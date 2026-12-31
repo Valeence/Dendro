@@ -6,8 +6,9 @@ import type { Controller } from '../controller';
 import { Button, Segmented, cx } from '@dendro/components/ui';
 import { useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/locales/en';
+import { problemText } from '../lib/problems';
 import type { CompressLevel, CompressResult, LibraryItem } from '../lib/types';
-import { errorMessage, fileSizeLabel, formatLabel, isVideo } from '../lib/util';
+import { fileSizeLabel, formatLabel, isVideo, withoutKey } from '../lib/util';
 
 const IMAGE_LEVELS: CompressLevel[] = ['lossless', 'palette', 'jpeg'];
 const VIDEO_LEVELS: CompressLevel[] = ['high', 'balanced', 'small'];
@@ -54,7 +55,10 @@ export const CompressPanel = ({ ctrl, item, onDone }: CompressPanelProps) => {
       })
       .catch((error) => {
         if (generation !== runGeneration.current) return;
-        setOutcomes((current) => ({ ...current, [slot]: { state: 'failed', reason: errorMessage(error, '?') } }));
+        const reason = problemText(error, language);
+        // A size the user cancelled can be chosen again.
+        setOutcomes((current) =>
+          /canceled/i.test(reason) ? withoutKey(current, slot) : { ...current, [slot]: { state: 'failed', reason } });
       });
   };
 

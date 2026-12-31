@@ -85,7 +85,8 @@
 }
 .dc-annotation-color,
 .dc-annotation-range,
-.dc-annotation-replace {
+.dc-annotation-replace,
+.dc-annotation-leave {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -156,12 +157,13 @@
 .dc-annotation-stage {
   position: relative;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   place-items: center;
   min-height: 0;
   overflow: auto;
   /* Extra bottom padding leaves room for the Draw tool hint below the image. */
-  padding: 20px 20px 40px;
+  padding: 20px 20px 26px;
   background: #070707;
 }
 .dc-annotation-hint {
@@ -211,6 +213,8 @@
 .dc-annotation-text {
   position: absolute;
   z-index: 3;
+  /* The border and the padding stay outside, so the text does not move once it is drawn. */
+  margin: -5px 0 0 -7px;
   min-width: 160px;
   min-height: 1.7em;
   padding: 4px 6px;
@@ -220,7 +224,7 @@
   background: rgba(0, 0, 0, 0.2);
   font-family: Arial, Helvetica, sans-serif;
   font-weight: 700;
-  line-height: 1.12;
+  line-height: 1.25;
   resize: none;
   overflow: hidden;
   text-shadow:
@@ -242,5 +246,6 @@
   font-size: 13px;
 }
 .dc-annotation-error {
+  bottom: 4px;
   color: var(--danger);
 }

@@ -97,23 +97,13 @@ jobs:
         run: node scripts/package.mjs
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-      - name: Installer, ouvrir, ajouter Capture et désinstaller
-        run: node scripts/smoke.mjs
+      # Kept before the trial, so that one that fails does not have to build everything again.
       - name: Garder les fichiers à publier
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dendro
           path: release/assets
           if-no-files-found: error
-          retention-days: 5
-          overwrite: true
-      - name: Garder les images de l’essai
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: essai
-          path: release/smoke
-          if-no-files-found: ignore
           retention-days: 5
           overwrite: true
       - name: Garder ce qui est compilé
@@ -125,6 +115,21 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Installer, ouvrir, ajouter Capture et désinstaller
+        shell: powershell
+        run: |
+          # The screen of this computer is smaller than the window of Dendro.
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          node scripts/smoke.mjs
+      - name: Garder les images de l’essai
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: essai
+          path: release/smoke
+          if-no-files-found: ignore
+          retention-days: 5
+          overwrite: true
 
   publish:
     name: Publication

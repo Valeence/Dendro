@@ -23,6 +23,7 @@ use tauri::AppHandle;
 
 use crate::capture_files::{media_mime_type, normalized_media_kind, safe_local_media_filename};
 use crate::credentials::{self, KEYRING_DISCORD_KEY};
+use crate::google_drive::{http_client, upload_timeout};
 use crate::library::validated_capture_source_path;
 use crate::util::err;
 
@@ -267,7 +268,7 @@ fn discord_pairing_code() -> String {
 
 /// Turns a Discord error response into a message that says what to fix, for the error codes people
 /// run into while setting up the bot.
-fn discord_error_reason(status: reqwest::StatusCode, body: &str) -> String {
+fn discord_error_reason(label: &str, status: reqwest::StatusCode, body: &str) -> String {
     let parsed = serde_json::from_str::<serde_json::Value>(body).ok();
     let code = parsed
         .as_ref()
@@ -284,15 +285,18 @@ fn discord_error_reason(status: reqwest::StatusCode, body: &str) -> String {
         Some(40003) => "Discord rate limited DM creation. Wait a minute, then try again.".to_string(),
         Some(40005) => "The file is larger than Discord accepts for bot uploads (about 10 MB).".to_string(),
         Some(50001) | Some(50013) => format!(
-            "{}. Check the bot's access to the channel (View Channel, Send Messages, Read Message History).",
-            message.unwrap_or_else(|| "Discord denied access".to_string())
+            "Discord denied access: {}. Check the bot's access to the channel (View Channel, Send Messages, Read Message History).",
+            message.unwrap_or_default()
         ),
         Some(10003) => "Discord could not find that channel. Check the pairing channel still exists and the bot can see it.".to_string(),
         _ => {
             if status == reqwest::StatusCode::UNAUTHORIZED {
                 "Discord rejected the bot token. Copy a fresh token from the Developer Portal (Bot page > Reset Token).".to_string()
+            } else if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+                "Discord rate limited this bot. Wait a minute, then try again.".to_string()
             } else {
-                message.unwrap_or_else(|| format!("Discord returned HTTP {status}"))
+                let reason = message.unwrap_or_else(|| format!("Discord returned HTTP {status}"));
+                format!("{label} failed: {reason}")
             }
         }
     }
@@ -303,12 +307,9 @@ async fn discord_json<T: DeserializeOwned>(
     label: &str,
 ) -> Result<T, String> {
     let status = response.status();
-    let text = response.text().await.map_err(err)?;
+    let text = response.text().await.map_err(discord_reach)?;
     if !status.is_success() {
-        return Err(format!(
-            "{label} failed: {}",
-            discord_error_reason(status, &text)
-        ));
+        return Err(discord_error_reason(label, status, &text));
     }
     serde_json::from_str::<T>(&text)
         .map_err(|error| format!("{label} returned unreadable JSON: {error}"))
@@ -458,20 +459,23 @@ fn discord_clip_chars(value: &str, max_chars: usize) -> String {
 /// First lines of a capture message: the kind of capture, when it was taken, the length of a
 /// recording, and the source app and window.
 fn discord_capture_header(
+    language: &str,
     media_kind: &str,
     captured_at_unix: Option<i64>,
     duration_ms: Option<u64>,
     app_name: Option<&str>,
     window_title: Option<&str>,
 ) -> String {
-    let mut header = if media_kind == "video" {
-        "🎬 **Your Recording**".to_string()
-    } else {
-        "📸 **Your Capture**".to_string()
-    };
+    let mut header = match (language, media_kind) {
+        ("fr", "video") => "🎬 **Ta vidéo**",
+        ("fr", _) => "📸 **Ta capture**",
+        (_, "video") => "🎬 **Your Recording**",
+        _ => "📸 **Your Capture**",
+    }
+    .to_string();
     if let Some(timestamp) = captured_at_unix.filter(|value| *value > 0) {
         // Discord renders `<t:...:f>` in the reader's time zone.
-        header.push_str(&format!(" — <t:{timestamp}:f>"));
+        header.push_str(&format!(" · <t:{timestamp}:f>"));
     }
     if media_kind == "video" {
         if let Some(duration_ms) = duration_ms.filter(|value| *value > 0) {
@@ -490,7 +494,7 @@ fn discord_capture_header(
         .map(discord_plain_text)
         .filter(|value| !value.is_empty());
     let context = match (app, title) {
-        (Some(app), Some(title)) if app != title => Some(format!("{app} — {title}")),
+        (Some(app), Some(title)) if app != title => Some(format!("{app} · {title}")),
         (Some(app), _) => Some(app),
         (None, Some(title)) => Some(title),
         (None, None) => None,
@@ -503,18 +507,25 @@ fn discord_capture_header(
 }
 
 /// Message content with the OCR text in a code block, truncated to fit Discord's content limit.
-fn discord_content_with_ocr(header: &str, ocr_text: &str) -> String {
+fn discord_content_with_ocr(language: &str, header: &str, ocr_text: &str) -> String {
+    let french = language == "fr";
     let trimmed = ocr_text.trim();
     if trimmed.is_empty() {
-        return format!("{header}\n_No text detected by OCR._");
+        let none = if french {
+            "Aucun texte n’a été trouvé."
+        } else {
+            "No text detected by OCR."
+        };
+        return format!("{header}\n_{none}_");
     }
     // A ``` inside the OCR text would close the code fence early.
     let safe = trimmed.replace("```", "`\u{200b}`\u{200b}`");
-    let frame = "\n**OCR text**\n```\n\n```";
+    let title = if french { "Texte reconnu" } else { "OCR text" };
+    let frame = format!("\n**{title}**\n```\n\n```");
     let budget =
         DISCORD_CONTENT_LIMIT.saturating_sub(header.chars().count() + frame.chars().count() + 8);
     format!(
-        "{header}\n**OCR text**\n```\n{}\n```",
+        "{header}\n**{title}**\n```\n{}\n```",
         discord_clip_chars(&safe, budget)
     )
 }
@@ -548,7 +559,7 @@ pub(crate) async fn discord_begin_pairing(
     pairing_channel_id: Option<String>,
 ) -> Result<DiscordBeginPairingResult, String> {
     let token = clean_discord_bot_token(&bot_token)?;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let bot: DiscordUser = discord_json(
         discord_auth(client.get(discord_url("/users/@me")), &token)
             .send()
@@ -562,14 +573,14 @@ pub(crate) async fn discord_begin_pairing(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let (channel, guild_name) =
-        discord_find_pairing_channel(&client, &token, channel_override).await?;
+        discord_find_pairing_channel(client, &token, channel_override).await?;
     let code = discord_pairing_code();
     let attempt = DISCORD_PAIRING_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
     let channel_name = channel
         .name
         .clone()
         .unwrap_or_else(|| DISCORD_PAIRING_CHANNEL_NAME.to_string());
-    let after_message_id = discord_latest_message_id(&client, &token, &channel.id)
+    let after_message_id = discord_latest_message_id(client, &token, &channel.id)
         .await
         .unwrap_or_else(|| "0".to_string());
     {
@@ -596,8 +607,11 @@ pub(crate) async fn discord_begin_pairing(
 /// Polls the pairing channel for the code for up to five minutes. The author of the matching
 /// message becomes the paired member and receives a confirmation DM.
 #[tauri::command]
-pub(crate) async fn discord_wait_pairing(attempt: u64) -> Result<DiscordPairResult, String> {
-    let client = reqwest::Client::new();
+pub(crate) async fn discord_wait_pairing(
+    attempt: u64,
+    language: String,
+) -> Result<DiscordPairResult, String> {
+    let client = http_client();
     let deadline = Instant::now() + Duration::from_secs(300);
     let mut saw_any_member_message = false;
     let mut saw_hidden_content = false;
@@ -641,9 +655,7 @@ pub(crate) async fn discord_wait_pairing(attempt: u64) -> Result<DiscordPairResu
                     if slot.as_ref().map(|value| value.attempt) == Some(attempt) {
                         *slot = None;
                     }
-                    return Err(format!(
-                        "Discord pairing timed out after 5 minutes. Last Discord error: {error}"
-                    ));
+                    return Err(error);
                 }
                 discord_sleep(Duration::from_millis(2500)).await;
                 continue;
@@ -688,13 +700,18 @@ pub(crate) async fn discord_wait_pairing(attempt: u64) -> Result<DiscordPairResu
                 .clone()
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or_else(|| author.username.clone());
-            let dm = discord_open_dm(&client, &pending.bot_token, &author.id).await?;
+            let dm = discord_open_dm(client, &pending.bot_token, &author.id).await?;
+            let (paired, via) = if language == "fr" {
+                ("✅ **Dendro Capture est appairé !** Les nouvelles captures de cet ordinateur arriveront ici. Tu peux les arrêter dans les réglages Discord de Capture.", "Appairé via")
+            } else {
+                ("✅ **Dendro Capture paired!** New captures from this device will be delivered here. Unpair anytime from the Discord settings of Capture.", "Paired via")
+            };
             let confirmation = format!(
-                "✅ **Dendro Capture paired!** New captures from this device will be delivered here. Unpair anytime from the Discord settings of Capture.{}",
+                "{paired}{}",
                 pending
                     .guild_name
                     .as_deref()
-                    .map(|name| format!("\n_Paired via {}._", discord_plain_text(name)))
+                    .map(|name| format!("\n_{via} {}._", discord_plain_text(name)))
                     .unwrap_or_default()
             );
             let _: DiscordMessage = discord_json(
@@ -708,10 +725,7 @@ pub(crate) async fn discord_wait_pairing(attempt: u64) -> Result<DiscordPairResu
                 .map_err(discord_reach)?,
                 "Discord pairing confirmation DM",
             )
-            .await
-            .map_err(|error| {
-                format!("Found the pairing code from {display_name}, but the confirmation DM failed: {error}")
-            })?;
+            .await?;
             save_discord_state(&DiscordStoredState {
                 bot_token: pending.bot_token.clone(),
                 bot_username: pending.bot_username.clone(),
@@ -781,11 +795,12 @@ pub(crate) async fn discord_unlink() -> Result<(), String> {
 pub(crate) async fn discord_send_capture(
     app: AppHandle,
     payload: DiscordSendCapture,
+    language: String,
 ) -> Result<DiscordSendResult, String> {
     let state =
         load_discord_state()?.ok_or_else(|| "Pair Discord before sending captures".to_string())?;
     let token = clean_discord_bot_token(&state.bot_token)?;
-    let client = reqwest::Client::new();
+    let client = http_client();
     let media_kind = normalized_media_kind(payload.media_kind.as_deref());
     let mime_type = payload
         .mime_type
@@ -795,44 +810,42 @@ pub(crate) async fn discord_send_capture(
         .to_string();
     let filename = safe_local_media_filename(&payload.filename, media_kind);
 
-    let media_part = if media_kind == "video" {
+    let (media_part, size) = if media_kind == "video" {
         let source_path = payload
             .file_path
             .as_deref()
             .ok_or_else(|| "Video file path is missing".to_string())?;
         let path = validated_capture_source_path(&app, source_path)?;
         let size = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-        if size > DISCORD_MAX_UPLOAD_BYTES {
-            return Err(format!(
-                "Recording is {:.1} MB, but Discord bot uploads max out around 10 MB. Save it locally or use Google Drive for long recordings.",
-                size as f64 / 1_000_000.0
-            ));
-        }
-        multipart::Part::file(path)
+        let part = multipart::Part::file(path)
             .await
             .map_err(|error| format!("Could not read recording for Discord upload: {error}"))?
             .file_name(filename.clone())
             .mime_str(&mime_type)
-            .map_err(err)?
+            .map_err(err)?;
+        (part, size)
     } else {
         let png_base64 = payload
             .png_base64
             .as_deref()
             .ok_or_else(|| "PNG data is missing".to_string())?;
         let png = BASE64.decode(png_base64.as_bytes()).map_err(err)?;
-        if png.len() as u64 > DISCORD_MAX_UPLOAD_BYTES {
-            return Err(format!(
-                "Capture is {:.1} MB, but Discord bot uploads max out around 10 MB.",
-                png.len() as f64 / 1_000_000.0
-            ));
-        }
-        multipart::Part::bytes(png)
+        let size = png.len() as u64;
+        let part = multipart::Part::bytes(png)
             .file_name(filename.clone())
             .mime_str(&mime_type)
-            .map_err(err)?
+            .map_err(err)?;
+        (part, size)
     };
+    if size > DISCORD_MAX_UPLOAD_BYTES {
+        return Err(format!(
+            "The file is larger than Discord accepts: {:.1} MB, for a limit of about 10 MB.",
+            size as f64 / 1_000_000.0
+        ));
+    }
 
     let header = discord_capture_header(
+        &language,
         media_kind,
         payload.captured_at_unix,
         payload.duration_ms,
@@ -842,7 +855,12 @@ pub(crate) async fn discord_send_capture(
     // The message always has text content. The OCR pass later edits this message's text in place,
     // and an attachment-only message is awkward to extend with text.
     let content = if payload.ocr_pending.unwrap_or(false) && media_kind == "image" {
-        format!("{header}\n_Reading text (OCR)…_")
+        let reading = if language == "fr" {
+            "Lecture du texte…"
+        } else {
+            "Reading text (OCR)…"
+        };
+        format!("{header}\n_{reading}_")
     } else {
         header
     };
@@ -860,12 +878,13 @@ pub(crate) async fn discord_send_capture(
     // The DM channel is resolved on every send instead of being taken from the stored state. It
     // costs one request and recovers from a stale channel id, since Discord returns the existing DM
     // channel when there is one.
-    let dm = discord_open_dm(&client, &token, &state.user_id).await?;
+    let dm = discord_open_dm(client, &token, &state.user_id).await?;
     let message: DiscordMessage = discord_json(
         discord_auth(
             client.post(discord_url(&format!("/channels/{}/messages", dm.id))),
             &token,
         )
+        .timeout(upload_timeout(size))
         .multipart(form)
         .send()
         .await
@@ -888,11 +907,13 @@ pub(crate) async fn discord_send_capture(
 #[tauri::command]
 pub(crate) async fn discord_update_capture_ocr(
     payload: DiscordOcrUpdate,
+    language: String,
 ) -> Result<DiscordOcrUpdateResult, String> {
     let state = load_discord_state()?
         .ok_or_else(|| "Pair Discord before updating capture messages".to_string())?;
     let token = clean_discord_bot_token(&state.bot_token)?;
     let header = discord_capture_header(
+        &language,
         normalized_media_kind(payload.media_kind.as_deref()),
         payload.captured_at_unix,
         payload.duration_ms,
@@ -900,11 +921,16 @@ pub(crate) async fn discord_update_capture_ocr(
         payload.window_title.as_deref(),
     );
     let content = if payload.ocr_failed.unwrap_or(false) {
-        format!("{header}\n_OCR could not run for this capture._")
+        let failed = if language == "fr" {
+            "Le texte n’a pas pu être lu."
+        } else {
+            "OCR could not run for this capture."
+        };
+        format!("{header}\n_{failed}_")
     } else {
-        discord_content_with_ocr(&header, &payload.ocr_text)
+        discord_content_with_ocr(&language, &header, &payload.ocr_text)
     };
-    let client = reqwest::Client::new();
+    let client = http_client();
     // Only `content` is sent. Including an `attachments` field, even an empty array, would remove
     // the uploaded file from the message.
     let response = discord_auth(

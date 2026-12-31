@@ -171,7 +171,9 @@ const Actions = ({ entry, title, t, onOpen }: ActionsProps) => {
         <Button
           variant="primary"
           onClick={() => {
-            setConfirming(false);
+            flushSync(() => setConfirming(false));
+            // Every button is disabled during the removal.
+            root.current?.focus();
             store.remove(id);
           }}
         >
@@ -195,7 +197,7 @@ const Actions = ({ entry, title, t, onOpen }: ActionsProps) => {
           ? [t.restart, () => store.restart(id)]
           : [t.modules.open, show];
   return (
-    <div className="hub-actions" ref={root}>
+    <div className="hub-actions" ref={root} tabIndex={-1}>
       {/* The hover effect copies the label, so another label needs another button. */}
       <Button key={label} variant="primary" disabled={locked || (!installed && entry.step !== null)} onClick={run}>
         {label}

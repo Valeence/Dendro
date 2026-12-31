@@ -2,6 +2,7 @@
 // where they are relayed by the Rust crate in `link/`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { sweepLanguage } from './languageSweep';
 import { invoke, isTauri } from './native';
 
 export type Language = 'fr' | 'en';
@@ -69,18 +70,25 @@ export const hub = {
 /** The current state, or null until Dendro has answered. */
 export const useHub = (): HubState | null => {
   const [state, setState] = useState<HubState | null>(isTauri ? null : previewState);
+  const shown = useRef(state);
   useEffect(() => {
+    const show = (next: HubState) => {
+      const translated = shown.current && shown.current.language !== next.language;
+      shown.current = next;
+      if (translated) sweepLanguage(next.language, () => setState(next));
+      else setState(next);
+    };
     if (!isTauri) {
-      previewListeners.add(setState);
-      return () => void previewListeners.delete(setState);
+      previewListeners.add(show);
+      return () => void previewListeners.delete(show);
     }
     let live = true;
-    const events = listen<HubState>('hub-state', ({ payload }) => setState(payload));
+    const events = listen<HubState>('hub-state', ({ payload }) => show(payload));
     // Listen first, so a change made while the state is being read is not missed.
     void events
       .then(() => invoke<HubState>('hub_state'))
       .then((first) => {
-        if (live) setState((current) => current ?? first);
+        if (live && !shown.current) show(first);
       })
       .catch((error) => console.warn('hub_state', error));
     return () => {
@@ -118,8 +126,14 @@ export const useArrivals = (prepare: (arrival: Arrival) => void, enter: () => vo
       latest.current.enter();
     };
     root.dataset.away = '';
+    let timer = 0;
+    const clearIn = (delay: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(clear, delay);
+    };
     const events = [
       listen('hub-leave', () => {
+        window.clearTimeout(timer);
         root.dataset.away = '';
       }),
       listen<Arrival>('hub-arrive', ({ payload }) => {
@@ -127,10 +141,12 @@ export const useArrivals = (prepare: (arrival: Arrival) => void, enter: () => vo
         // The starting state has to be laid out first, or the browser would merge it with the next.
         void root.offsetWidth;
         requestAnimationFrame(clear);
+        // A window that appears behind another one may not be drawn yet.
+        clearIn(100);
       }),
     ];
     // Never leave a visible window empty, even if a message was missed.
-    const onFocus = () => window.setTimeout(clear, 250);
+    const onFocus = () => clearIn(250);
     window.addEventListener('focus', onFocus);
     return () => {
       window.removeEventListener('focus', onFocus);

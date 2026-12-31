@@ -9,7 +9,6 @@ import {
   DEVICE_KEY,
   MAX_VIDEO_DURATION_SECONDS,
   PENDING_KEY,
-  QUEUE_LIMIT,
   SETTINGS_KEY,
 } from './constants';
 import type { Destination, DeviceState, PendingUpload, Settings } from './types';
@@ -107,5 +106,4 @@ export const loadPendingQueue = (): PendingUpload[] =>
       mode: item.mode === 'fullscreen' ? 'fullscreen' : 'area',
       mediaKind: item.mediaKind === 'video' ? 'video' : 'image',
       destination: item.destination === 'googleDrive' || item.destination === 'discord' ? item.destination : 'dendroApi',
-    }))
-    .slice(0, QUEUE_LIMIT);
+    }));

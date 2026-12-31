@@ -18,9 +18,13 @@ use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
     collections::HashMap,
+    fs,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, OnceLock,
+    },
     time::{Duration, Instant},
 };
 use tauri::AppHandle;
@@ -42,6 +46,11 @@ const GOOGLE_DRIVE_UPLOAD_BASE: &str = "https://www.googleapis.com/upload/drive/
 /// search Drive again.
 static GOOGLE_DRIVE_DAY_FOLDER_CACHE: OnceLock<Mutex<HashMap<(String, String), GoogleDriveFile>>> =
     OnceLock::new();
+
+/// Numbers linking attempts. A cancel or a newer attempt changes it, which ends the older wait.
+static GOOGLE_DRIVE_LINK_ATTEMPT: AtomicU64 = AtomicU64::new(0);
+
+static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +147,7 @@ struct GoogleDriveStoredState {
 struct GoogleTokenResponse {
     access_token: String,
     refresh_token: Option<String>,
+    scope: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,6 +161,11 @@ struct GoogleDriveFile {
     id: String,
     name: Option<String>,
     web_view_link: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleDriveFolderState {
+    trashed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -206,6 +221,24 @@ fn clean_google_drive_file_id(file_id: &str) -> Result<String, String> {
         return Err("Google Drive file id contains unexpected characters".to_string());
     }
     Ok(clean)
+}
+
+/// The client of every request to Google and Discord. A request may last one minute, and an upload
+/// sets its own limit with `upload_timeout`.
+pub(crate) fn http_client() -> &'static reqwest::Client {
+    HTTP_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("the HTTP client could not be created")
+    })
+}
+
+/// Longest time for an upload, enough for a line of 10 kB/s. The `read_timeout` of reqwest would
+/// also count the time spent sending, and cut long uploads.
+pub(crate) fn upload_timeout(bytes: u64) -> Duration {
+    Duration::from_secs(60 + bytes / 10_000)
 }
 
 fn load_google_drive_state() -> Result<Option<GoogleDriveStoredState>, String> {
@@ -289,16 +322,26 @@ fn requested_target(stream: &TcpStream) -> String {
         .to_string()
 }
 
+fn check_link_attempt(attempt: u64) -> Result<(), String> {
+    if GOOGLE_DRIVE_LINK_ATTEMPT.load(Ordering::SeqCst) == attempt {
+        Ok(())
+    } else {
+        Err("Google Drive linking was cancelled".to_string())
+    }
+}
+
 /// Waits up to three minutes for Google's redirect on the loopback listener and returns the
 /// authorization code. The listener is polled so the wait can time out, and the `state` parameter
 /// has to match the one sent with the request.
 fn wait_for_oauth_callback(
     listener: TcpListener,
     expected_state: String,
+    attempt: u64,
 ) -> Result<String, String> {
     listener.set_nonblocking(true).map_err(err)?;
     let started = Instant::now();
     loop {
+        check_link_attempt(attempt)?;
         match listener.accept() {
             Ok((stream, _)) => {
                 // On Windows the connection inherits the listener's mode, and the first read would
@@ -356,16 +399,21 @@ fn wait_for_oauth_callback(
     }
 }
 
-/// Google's own description of an error. Its account endpoints put it at the top of the answer, and
-/// Drive inside an `error` object.
+fn google_reach(error: reqwest::Error) -> String {
+    format!("Could not reach Google: {error}")
+}
+
+/// Google's own description of an error. Its account endpoints put a code and a description at the
+/// top of the answer, and Drive a message inside an `error` object.
 fn google_error_reason(answer: &serde_json::Value) -> Option<String> {
-    let error = answer.get("error");
-    answer
-        .get("error_description")
-        .or_else(|| error.and_then(|error| error.get("message")))
-        .or(error)
-        .and_then(|reason| reason.as_str())
-        .map(str::to_string)
+    let error = answer.get("error")?;
+    let Some(code) = error.as_str() else {
+        return error.get("message")?.as_str().map(str::to_string);
+    };
+    Some(match answer.get("error_description") {
+        Some(serde_json::Value::String(description)) => format!("{code}: {description}"),
+        _ => code.to_string(),
+    })
 }
 
 /// Reads a Google API response as JSON. An error status becomes a message that includes Google's
@@ -375,7 +423,7 @@ async fn google_json<T: DeserializeOwned>(
     label: &str,
 ) -> Result<T, String> {
     let status = response.status();
-    let text = response.text().await.map_err(err)?;
+    let text = response.text().await.map_err(google_reach)?;
     if !status.is_success() {
         let reason = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
@@ -408,8 +456,8 @@ async fn exchange_google_oauth_code(
         ])
         .send()
         .await
-        .map_err(|error| format!("Could not reach Google OAuth token endpoint: {error}"))?;
-    google_json(response, "Google token exchange").await
+        .map_err(google_reach)?;
+    google_json(response, "Google sign-in").await
 }
 
 async fn refresh_google_access_token(
@@ -428,12 +476,13 @@ async fn refresh_google_access_token(
         ])
         .send()
         .await
-        .map_err(|error| format!("Could not refresh Google Drive access: {error}"))?;
-    let token: GoogleTokenResponse = google_json(response, "Google token refresh").await?;
+        .map_err(google_reach)?;
+    let token: GoogleTokenResponse = google_json(response, "Google sign-in").await?;
     Ok(token.access_token)
 }
 
-/// Exchanges the stored refresh token for a new access token.
+/// Exchanges the stored refresh token for a new access token. The link is forgotten when Google says
+/// that it is over.
 async fn google_drive_access_token(
     client: &reqwest::Client,
     state: &GoogleDriveStoredState,
@@ -441,7 +490,16 @@ async fn google_drive_access_token(
     let client_id = clean_google_client_id(&state.client_id)?;
     let client_secret = clean_google_client_secret(&state.client_secret)
         .map_err(|_| "Google Drive was linked without a client secret. Unlink Google Drive, paste the Client ID and Client Secret, then link again.".to_string())?;
-    refresh_google_access_token(client, &client_id, &client_secret, &state.refresh_token).await
+    let token =
+        refresh_google_access_token(client, &client_id, &client_secret, &state.refresh_token).await;
+    if token
+        .as_ref()
+        .is_err_and(|error| error.starts_with("Google sign-in failed: invalid_grant"))
+    {
+        clear_google_drive_state()?;
+        return Err("Google Drive is not linked any more. Link it again.".to_string());
+    }
+    token
 }
 
 async fn google_user_email(
@@ -453,7 +511,7 @@ async fn google_user_email(
         .bearer_auth(access_token)
         .send()
         .await
-        .map_err(|error| format!("Could not read Google account profile: {error}"))?;
+        .map_err(google_reach)?;
     let info: GoogleUserInfo = google_json(response, "Google account profile").await?;
     Ok(info.email)
 }
@@ -466,6 +524,47 @@ async fn find_or_create_google_drive_folder(
         .await
 }
 
+/// Whether a folder still exists and is not in the bin, where Drive would take the captures as well.
+async fn google_drive_folder_usable(
+    client: &reqwest::Client,
+    access_token: &str,
+    folder_id: &str,
+) -> Result<bool, String> {
+    let response = client
+        .get(format!(
+            "{GOOGLE_DRIVE_API_BASE}/files/{}",
+            urlencoding::encode(folder_id)
+        ))
+        .bearer_auth(access_token)
+        .query(&[("fields", "trashed")])
+        .send()
+        .await
+        .map_err(google_reach)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(false);
+    }
+    let folder: GoogleDriveFolderState =
+        google_json(response, "Google Drive folder lookup").await?;
+    Ok(!folder.trashed)
+}
+
+/// Folder that receives the captures. Another one replaces it when it cannot be used any more.
+async fn google_drive_capture_folder(
+    client: &reqwest::Client,
+    access_token: &str,
+    state: GoogleDriveStoredState,
+) -> Result<String, String> {
+    if google_drive_folder_usable(client, access_token, &state.folder_id).await? {
+        return Ok(state.folder_id);
+    }
+    let folder = find_or_create_google_drive_folder(client, access_token).await?;
+    save_google_drive_state(&GoogleDriveStoredState {
+        folder_id: folder.id.clone(),
+        ..state
+    })?;
+    Ok(folder.id)
+}
+
 /// Finds or creates a subfolder, caching the result for the life of the process.
 async fn find_or_create_google_drive_child_folder(
     client: &reqwest::Client,
@@ -474,8 +573,12 @@ async fn find_or_create_google_drive_child_folder(
     name: &str,
 ) -> Result<GoogleDriveFile, String> {
     let cache_key = (parent_id.to_string(), name.to_string());
-    if let Ok(cache) = google_drive_day_folder_cache().lock() {
-        if let Some(folder) = cache.get(&cache_key).cloned() {
+    let known = google_drive_day_folder_cache()
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&cache_key).cloned());
+    if let Some(folder) = known {
+        if google_drive_folder_usable(client, access_token, &folder.id).await? {
             return Ok(folder);
         }
     }
@@ -515,7 +618,7 @@ async fn find_or_create_google_drive_folder_named(
         ])
         .send()
         .await
-        .map_err(|error| format!("Could not search Google Drive folders: {error}"))?;
+        .map_err(google_reach)?;
     let list: GoogleDriveFilesList = google_json(response, "Google Drive folder lookup").await?;
     if let Some(folder) = list.files.into_iter().next() {
         return Ok(folder);
@@ -536,7 +639,7 @@ async fn find_or_create_google_drive_folder_named(
         .json(&metadata)
         .send()
         .await
-        .map_err(|error| format!("Could not create Google Drive folder: {error}"))?;
+        .map_err(google_reach)?;
     google_json(response, "Google Drive folder creation").await
 }
 
@@ -709,6 +812,7 @@ pub(crate) async fn google_drive_link(
 ) -> Result<GoogleDriveLinkResult, String> {
     let client_id = clean_google_client_id(&client_id)?;
     let client_secret = clean_google_client_secret(&client_secret)?;
+    let attempt = GOOGLE_DRIVE_LINK_ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(err)?;
     let port = listener.local_addr().map_err(err)?.port();
     let redirect_uri = format!("http://127.0.0.1:{port}/");
@@ -726,13 +830,14 @@ pub(crate) async fn google_drive_link(
     tauri_plugin_opener::open_url(auth_url, None::<&str>)
         .map_err(|error| format!("Could not open Google sign-in in your browser: {error}"))?;
 
-    let code =
-        tauri::async_runtime::spawn_blocking(move || wait_for_oauth_callback(listener, state))
-            .await
-            .map_err(err)??;
-    let client = reqwest::Client::new();
+    let code = tauri::async_runtime::spawn_blocking(move || {
+        wait_for_oauth_callback(listener, state, attempt)
+    })
+    .await
+    .map_err(err)??;
+    let client = http_client();
     let token = exchange_google_oauth_code(
-        &client,
+        client,
         &client_id,
         &client_secret,
         &code,
@@ -740,14 +845,19 @@ pub(crate) async fn google_drive_link(
         &redirect_uri,
     )
     .await?;
+    // Google lets the person approve the account without Drive.
+    let scope = token.scope.as_deref();
+    if scope.is_some_and(|scope| !scope.contains("/auth/drive.file")) {
+        return Err("Google OAuth failed: access_denied".to_string());
+    }
     let refresh_token = token.refresh_token.ok_or_else(|| {
         "Google did not return a refresh token. Unlink Google Drive and try linking again."
             .to_string()
     })?;
-    let email = google_user_email(&client, &token.access_token)
+    let email = google_user_email(client, &token.access_token)
         .await
         .unwrap_or(None);
-    let folder = find_or_create_google_drive_folder(&client, &token.access_token).await?;
+    let folder = find_or_create_google_drive_folder(client, &token.access_token).await?;
     let folder_name = folder
         .name
         .unwrap_or_else(|| GOOGLE_DRIVE_FOLDER_NAME.to_string());
@@ -759,6 +869,7 @@ pub(crate) async fn google_drive_link(
         folder_id: folder.id.clone(),
         folder_name: folder_name.clone(),
     };
+    check_link_attempt(attempt)?;
     save_google_drive_state(&stored)?;
 
     Ok(GoogleDriveLinkResult {
@@ -766,6 +877,12 @@ pub(crate) async fn google_drive_link(
         folder_id: folder.id,
         folder_name,
     })
+}
+
+/// Stops waiting for the browser.
+#[tauri::command]
+pub(crate) async fn google_drive_cancel_link() {
+    GOOGLE_DRIVE_LINK_ATTEMPT.fetch_add(1, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -780,10 +897,10 @@ pub(crate) async fn google_drive_upload_capture(
     app: AppHandle,
     payload: GoogleDriveUploadCapture,
 ) -> Result<GoogleDriveUploadResult, String> {
-    let state = load_google_drive_state()?
-        .ok_or_else(|| "Link Google Drive before uploading captures".to_string())?;
-    let client = reqwest::Client::new();
-    let access_token = google_drive_access_token(&client, &state).await?;
+    let state =
+        load_google_drive_state()?.ok_or_else(|| "Google Drive is not linked".to_string())?;
+    let client = http_client();
+    let access_token = google_drive_access_token(client, &state).await?;
     let media_kind = normalized_media_kind(payload.media_kind.as_deref());
     let mime_type = payload
         .mime_type
@@ -794,10 +911,11 @@ pub(crate) async fn google_drive_upload_capture(
     let filename = safe_local_media_filename(&payload.filename, media_kind);
     let day_folder_name =
         safe_drive_folder_name(payload.day_folder_name.as_deref(), &payload.captured_at);
+    let folder_id = google_drive_capture_folder(client, &access_token, state).await?;
     let day_folder = find_or_create_google_drive_child_folder(
-        &client,
+        client,
         &access_token,
-        &state.folder_id,
+        &folder_id,
         &day_folder_name,
     )
     .await?;
@@ -847,28 +965,32 @@ pub(crate) async fn google_drive_upload_capture(
     let metadata_part = multipart::Part::bytes(serde_json::to_vec(&metadata).map_err(err)?)
         .mime_str("application/json; charset=UTF-8")
         .map_err(err)?;
-    let media_part = if media_kind == "video" {
+    let (media_part, size) = if media_kind == "video" {
         let source_path = payload
             .file_path
             .as_deref()
             .ok_or_else(|| "Video file path is missing".to_string())?;
         let path = validated_capture_source_path(&app, source_path)?;
-        multipart::Part::file(path)
+        let size = fs::metadata(&path).map_err(err)?.len();
+        let part = multipart::Part::file(path)
             .await
             .map_err(|error| format!("Could not read video for Google Drive upload: {error}"))?
             .file_name(filename)
             .mime_str(mime_type)
-            .map_err(err)?
+            .map_err(err)?;
+        (part, size)
     } else {
         let png_base64 = payload
             .png_base64
             .as_deref()
             .ok_or_else(|| "PNG data is missing".to_string())?;
         let png = BASE64.decode(png_base64.as_bytes()).map_err(err)?;
-        multipart::Part::bytes(png)
+        let size = png.len() as u64;
+        let part = multipart::Part::bytes(png)
             .file_name(filename)
             .mime_str(mime_type)
-            .map_err(err)?
+            .map_err(err)?;
+        (part, size)
     };
     let form = multipart::Form::new()
         .part("metadata", metadata_part)
@@ -880,10 +1002,11 @@ pub(crate) async fn google_drive_upload_capture(
             ("uploadType", "multipart"),
             ("fields", "id,name,webViewLink"),
         ])
+        .timeout(upload_timeout(size))
         .multipart(form)
         .send()
         .await
-        .map_err(|error| format!("Could not upload capture to Google Drive: {error}"))?;
+        .map_err(google_reach)?;
     let uploaded: GoogleDriveFile = google_json(response, "Google Drive capture upload").await?;
     Ok(GoogleDriveUploadResult {
         file_id: uploaded.id,
@@ -898,15 +1021,15 @@ pub(crate) async fn google_drive_upload_capture(
 pub(crate) async fn google_drive_update_capture_ocr(
     payload: GoogleDriveOcrUpdate,
 ) -> Result<GoogleDriveOcrUpdateResult, String> {
-    let state = load_google_drive_state()?
-        .ok_or_else(|| "Link Google Drive before updating OCR metadata".to_string())?;
+    let state =
+        load_google_drive_state()?.ok_or_else(|| "Google Drive is not linked".to_string())?;
     let file_id = clean_google_drive_file_id(&payload.file_id)?;
     let indexable_text = match truncate_indexable_text(&payload.ocr_text) {
         Some(text) => text,
         None => return Ok(GoogleDriveOcrUpdateResult { ocr_indexed: false }),
     };
-    let client = reqwest::Client::new();
-    let access_token = google_drive_access_token(&client, &state).await?;
+    let client = http_client();
+    let access_token = google_drive_access_token(client, &state).await?;
     let description = google_drive_ocr_description(&payload, Some(&indexable_text));
     let metadata = json!({
         "description": description,
@@ -934,7 +1057,7 @@ pub(crate) async fn google_drive_update_capture_ocr(
         .json(&metadata)
         .send()
         .await
-        .map_err(|error| format!("Could not update Google Drive OCR metadata: {error}"))?;
+        .map_err(google_reach)?;
     let _: GoogleDriveFile = google_json(response, "Google Drive OCR metadata update").await?;
     Ok(GoogleDriveOcrUpdateResult { ocr_indexed: true })
 }
@@ -955,12 +1078,23 @@ mod tests {
         answer
     }
 
+    /// The attempt in progress is the number 0, as no test starts one.
     fn callback() -> (u16, std::thread::JoinHandle<Result<String, String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let waiting =
-            std::thread::spawn(move || wait_for_oauth_callback(listener, "expected".to_string()));
+        let waiting = std::thread::spawn(move || {
+            wait_for_oauth_callback(listener, "expected".to_string(), 0)
+        });
         (port, waiting)
+    }
+
+    #[test]
+    fn the_wait_ends_when_its_attempt_is_no_longer_the_current_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        assert_eq!(
+            wait_for_oauth_callback(listener, "expected".to_string(), 1).unwrap_err(),
+            "Google Drive linking was cancelled"
+        );
     }
 
     #[test]
@@ -989,12 +1123,18 @@ mod tests {
 
     #[test]
     fn google_errors_are_read_in_every_form() {
-        for answer in [
-            json!({ "error": "invalid_grant", "error_description": "reason" }),
-            json!({ "error": { "code": 403, "message": "reason" } }),
-            json!({ "error": "reason" }),
+        for (answer, reason) in [
+            (
+                json!({ "error": "invalid_grant", "error_description": "reason" }),
+                "invalid_grant: reason",
+            ),
+            (
+                json!({ "error": { "code": 403, "message": "reason" } }),
+                "reason",
+            ),
+            (json!({ "error": "reason" }), "reason"),
         ] {
-            assert_eq!(google_error_reason(&answer).as_deref(), Some("reason"));
+            assert_eq!(google_error_reason(&answer).as_deref(), Some(reason));
         }
     }
 }

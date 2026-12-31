@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { OUT, blockBuild, boxOf, mountPixelFlip, type Box } from '../lib/motion';
 import type { Toast } from '../lib/types';
+import { prefersReducedMotion } from '../lib/util';
 import { IconArrowRight, IconCheck, IconClose, IconWarning } from './icons';
 
 /** Joins the truthy class names. */
@@ -452,36 +453,52 @@ export const Dialog = ({ open, onClose, origin, label, className, bare, locked, 
   }, [open]);
 
   useLayoutEffect(() => {
-    if (!mounted || !open) return;
+    if (!mounted || !open) return undefined;
     const panel = panelRef.current;
-    if (!panel) return;
+    if (!panel) return undefined;
     setShown(true);
     stopBuild.current?.();
     // Build the panel out of its origin in blocks and fade the content in once the panel has
     // started to form.
     stopBuild.current = blockBuild(panel, { from: originBox.current });
-    (panel.firstElementChild as HTMLElement | null)?.animate(
-      [
-        { opacity: 0, filter: 'blur(6px)' },
-        { opacity: 1, filter: 'blur(0)' },
-      ],
-      { duration: 420, delay: 160, easing: OUT, fill: 'backwards' },
+    if (!prefersReducedMotion()) {
+      (panel.firstElementChild as HTMLElement | null)?.animate(
+        [
+          { opacity: 0, filter: 'blur(6px)' },
+          { opacity: 1, filter: 'blur(0)' },
+        ],
+        { duration: 420, delay: 160, easing: OUT, fill: 'backwards' },
+      );
+    }
+    const opener = document.activeElement as HTMLElement | null;
+    // Tab stays in the dialog. Messages can still be closed.
+    const behind = [...document.body.children].filter(
+      (element) => !element.contains(panel) && !element.matches('.dc-toasts, [inert]'),
     );
+    behind.forEach((element) => element.setAttribute('inert', ''));
     const focusable = panel.querySelector<HTMLElement>('[data-autofocus], input, textarea');
-    window.setTimeout(() => (focusable ?? panel).focus({ preventScroll: true }), 60);
+    const timer = window.setTimeout(() => (focusable ?? panel).focus({ preventScroll: true }), 60);
+    return () => {
+      window.clearTimeout(timer);
+      behind.forEach((element) => element.removeAttribute('inert'));
+      // React ends its update by focusing again what had the focus before it.
+      queueMicrotask(() => opener?.focus({ preventScroll: true }));
+    };
   }, [mounted, open]);
 
   // With stacked dialogs, Escape closes only the topmost one.
   const token = useRef({});
+  const latest = useRef({ onClose, locked });
+  latest.current = { onClose, locked };
   useEffect(() => {
     if (!open) return undefined;
     const mine = token.current;
     openDialogs.push(mine);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || locked) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || latest.current.locked) return;
       if (openDialogs[openDialogs.length - 1] !== mine) return;
       event.preventDefault();
-      onClose();
+      latest.current.onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -489,7 +506,7 @@ export const Dialog = ({ open, onClose, origin, label, className, bare, locked, 
       const at = openDialogs.lastIndexOf(mine);
       if (at >= 0) openDialogs.splice(at, 1);
     };
-  }, [locked, onClose, open]);
+  }, [open]);
 
   if (!mounted) return null;
   return createPortal(
@@ -533,7 +550,7 @@ export interface MenuItem {
 
 interface MenuProps {
   items: MenuItem[];
-  /** Renders the trigger button. Focus returns to its ref when Escape closes the menu. */
+  /** Renders the trigger button. Focus returns to its ref when the menu closes from inside. */
   trigger: (props: { open: boolean; toggle: () => void; ref: React.RefObject<HTMLButtonElement> }) => React.ReactNode;
   align?: 'left' | 'right';
   placement?: 'down' | 'up';
@@ -595,6 +612,7 @@ export const Menu = ({ items, trigger, align = 'right', placement = 'down' }: Me
               style={{ '--i': index } as React.CSSProperties}
               onClick={() => {
                 setOpen(false);
+                buttonRef.current?.focus({ preventScroll: true });
                 item.onSelect();
               }}
             >

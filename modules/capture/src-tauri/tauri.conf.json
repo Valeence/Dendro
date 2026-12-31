@@ -20,11 +20,12 @@
         "width": 1200,
         "height": 760,
         "center": true,
+        "preventOverflow": true,
         "resizable": false,
         "maximizable": false,
         "decorations": false,
-        "skipTaskbar": true,
         "shadow": true,
+        "browserAcceleratorKeys": false,
         "backgroundColor": "#0b0b0a"
       }
     ],

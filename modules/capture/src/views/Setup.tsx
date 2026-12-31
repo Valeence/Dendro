@@ -1,7 +1,7 @@
 // First-run setup. The user picks where captures are saved (a local folder or an online service to
 // connect), then sees the capture shortcuts. One step is shown at a time, and the illustration on
 // the left changes shape for each step.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Controller } from '../controller';
 import { CubeStage, type FormName } from '@dendro/components/CubeStage';
 import { IconArrowLeft, IconCloud, IconComputer, IconFolder } from '@dendro/components/icons';
@@ -70,15 +70,21 @@ export const Setup = ({ ctrl }: { ctrl: Controller }) => {
     [online],
   );
   const index = path.indexOf(step);
-  const back = () => index > 0 && setStep(path[index - 1]);
+  const { cancelLinking, linking, recordingShortcut, setRecordingShortcut } = ctrl;
+  /** Changes step, which ends what was going on in the current one. */
+  const go = useCallback((next: StepId) => {
+    cancelLinking();
+    setRecordingShortcut(null);
+    setStep(next);
+  }, [cancelLinking, setRecordingShortcut]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && index > 0 && !ctrl.busy && !ctrl.recordingShortcut) setStep(path[index - 1]);
+      if (event.key === 'Escape' && index > 0 && !linking && !recordingShortcut) go(path[index - 1]);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ctrl.busy, ctrl.recordingShortcut, index, path]);
+  }, [go, index, linking, path, recordingShortcut]);
 
   const chooseFolder = async () => {
     const picked = await ctrl.pickLibraryFolder();
@@ -86,6 +92,7 @@ export const Setup = ({ ctrl }: { ctrl: Controller }) => {
   };
 
   const finish = () => {
+    setRecordingShortcut(null);
     const ready = online && ctrl.serviceReady(service);
     ctrl.updateSettings({ setupDone: true, destination: ready ? service : 'local' });
   };
@@ -113,7 +120,7 @@ export const Setup = ({ ctrl }: { ctrl: Controller }) => {
         <ol className="dc-rail" style={{ '--count': path.length } as React.CSSProperties}>
           {path.map((id, at) => (
             <li key={id} className={cx(at < index && 'is-done', at === index && 'is-current')}>
-              <button type="button" disabled={at >= index || !!ctrl.busy} onClick={() => setStep(id)}>
+              <button type="button" disabled={at >= index} onClick={() => go(id)}>
                 <span className="dc-rail__fill" />
                 <span className="dc-rail__name">{t(STEP_NAMES[id])}</span>
               </button>
@@ -214,7 +221,7 @@ export const Setup = ({ ctrl }: { ctrl: Controller }) => {
 
         <footer className="dc-setup__nav">
           {index > 0 && (
-            <button type="button" className="dc-backbtn" onClick={back} disabled={!!ctrl.busy}>
+            <button type="button" className="dc-backbtn" onClick={() => go(path[index - 1])}>
               <IconArrowLeft size={13} />
               {t('common.back')}
             </button>
@@ -233,7 +240,7 @@ export const Setup = ({ ctrl }: { ctrl: Controller }) => {
                 {t('common.continue')}
               </Button>
             ) : (
-              <TextButton onClick={() => setStep('ready')} disabled={!!ctrl.busy}>
+              <TextButton onClick={() => go('ready')}>
                 {t('setup.connect.later')}
               </TextButton>
             ))}

@@ -939,6 +939,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "urlencoding",
  "wasapi",
+ "windows 0.62.2",
  "windows-capture",
  "windows-sys 0.61.2",
  "xcap",
@@ -951,6 +952,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
 ]
 

@@ -18,6 +18,7 @@ import { Button, IconButton, Keys, Toggle } from '@dendro/components/ui';
 import { DEFAULT_REDO_SHORTCUT, DEFAULT_UNDO_SHORTCUT } from '../lib/constants';
 import { useI18n } from '../lib/i18n';
 import type { MessageKey } from '../lib/locales/en';
+import { problemText } from '../lib/problems';
 import { dataUrl, isTypingTarget, matchesShortcut } from '../lib/util';
 
 type AnnotationTool = 'select' | 'pen' | 'arrow' | 'rect' | 'blur' | 'text';
@@ -522,7 +523,7 @@ export const AnnotationEditor = ({
   undoShortcut = DEFAULT_UNDO_SHORTCUT,
   redoShortcut = DEFAULT_REDO_SHORTCUT,
 }: AnnotationEditorProps) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const textInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -544,6 +545,8 @@ export const AnnotationEditor = ({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Asking whether to leave without saving. */
+  const [leaving, setLeaving] = useState(false);
   const [tool, setTool] = useState<AnnotationTool>('select');
   const [color, setColor] = useState('#ff2c22');
   const [strokeWidth, setStrokeWidth] = useState(9);
@@ -677,8 +680,8 @@ export const AnnotationEditor = ({
     };
   }, [showGhost, tool]);
 
-  // Focus and select the textarea when a text edit starts or moves. Deferred to the next task so the
-  // textarea has been rendered.
+  // Focus and select the textarea when a text edit starts. Deferred to the next task so the textarea
+  // has been rendered.
   useEffect(() => {
     if (!editingText) return undefined;
     const id = window.setTimeout(() => {
@@ -686,7 +689,7 @@ export const AnnotationEditor = ({
       textInputRef.current?.select();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [editingText?.opIndex, editingText?.left, editingText?.top]);
+  }, [editingText?.opIndex, editingText?.at]);
 
   // Delete or Backspace removes the selected annotation, unless focus is in a text field.
   useEffect(() => {
@@ -731,6 +734,14 @@ export const AnnotationEditor = ({
       scale: Math.min(scaleX, scaleY),
     };
   }, []);
+
+  // Full screen resizes the image; the text being typed stays on its point.
+  useEffect(() => {
+    const observer = new ResizeObserver(() =>
+      setEditingText((current) => (current ? { ...current, ...textPlacement(current.at) } : current)));
+    if (stageRef.current) observer.observe(stageRef.current);
+    return () => observer.disconnect();
+  }, [textPlacement]);
 
   const textHitIndex = useCallback(
     (point: Point, sourceOps: AnnotationOp[] = ops) => {
@@ -1154,7 +1165,7 @@ export const AnnotationEditor = ({
         replace,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save edit');
+      setError(t('msg.saveFailed', { reason: problemText(err, language) }));
     } finally {
       setSaving(false);
     }
@@ -1162,8 +1173,8 @@ export const AnnotationEditor = ({
 
   const hasSaveableOps = ops.length > 0 || Boolean(editingText?.text.trim());
 
-  // Keyboard undo and redo, and Escape to leave full screen. Skipped while typing so text fields keep
-  // their native undo. Registered on every render so the handler calls the current `undo` and `redo`.
+  // Keyboard undo and redo, and Escape to stay or to leave full screen. Skipped while typing so text
+  // fields keep their native undo. Registered on every render so the handler calls the current `undo` and `redo`.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (saving || loading || isTypingTarget(event.target)) return;
@@ -1173,9 +1184,10 @@ export const AnnotationEditor = ({
       } else if (matchesShortcut(event, redoShortcut)) {
         event.preventDefault();
         redo();
-      } else if (event.key === 'Escape' && fullscreen) {
+      } else if (event.key === 'Escape' && (leaving || fullscreen)) {
         event.preventDefault();
-        onFullscreen();
+        if (leaving) setLeaving(false);
+        else onFullscreen();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1251,17 +1263,31 @@ export const AnnotationEditor = ({
           <button type="button" className="dc-iconbtn" onClick={redo} disabled={annotationState.future.length === 0} title={`${t('editor.redo')} (${redoShortcut})`} aria-label={t('editor.redo')}>
             <IconRedo />
           </button>
-          <label className="dc-annotation-replace" title={t('editor.replace')}>
-            <Toggle label={t('editor.replace')} checked={replace} onChange={setReplace} />
-            <span>{t('editor.replace')}</span>
-          </label>
-          <Button variant="primary" size="sm" icon={<IconCheck size={14} />} onClick={() => void save()} disabled={saving || loading || !hasSaveableOps}>
-            {saving ? t('editor.saving') : replace ? t('editor.save') : t('editor.saveNew')}
-          </Button>
+          {leaving ? (
+            <div className="dc-annotation-leave">
+              {t('editor.leave')}
+              <Button size="sm" onClick={() => setLeaving(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button variant="primary" size="sm" onClick={onClose}>
+                {t('editor.leave.confirm')}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <label className="dc-annotation-replace" title={t('editor.replace')}>
+                <Toggle label={t('editor.replace')} checked={replace} onChange={setReplace} />
+                <span>{t('editor.replace')}</span>
+              </label>
+              <Button variant="primary" size="sm" icon={<IconCheck size={14} />} onClick={() => void save()} disabled={saving || loading || !hasSaveableOps}>
+                {saving ? t('editor.saving') : replace ? t('editor.save') : t('editor.saveNew')}
+              </Button>
+            </>
+          )}
           <IconButton label={t('player.fullscreen')} onClick={onFullscreen} active={fullscreen}>
             <IconExpand />
           </IconButton>
-          <button type="button" className="dc-close" onClick={onClose} aria-label={t('common.close')}>
+          <button type="button" className="dc-close" onClick={() => (hasSaveableOps ? setLeaving(true) : onClose())} aria-label={t('common.close')}>
             <IconClose size={14} />
           </button>
         </div>
@@ -1296,7 +1322,7 @@ export const AnnotationEditor = ({
                 left: editingText.left,
                 top: editingText.top - editingText.fontSize * editingText.scale,
                 color: editingText.color,
-                fontSize: Math.max(14, editingText.fontSize * editingText.scale),
+                fontSize: editingText.fontSize * editingText.scale,
               }}
               onChange={(event) =>
                 setEditingText((current) => (current ? { ...current, text: event.target.value } : current))

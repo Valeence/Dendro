@@ -1,5 +1,5 @@
 // The bar at the top of every window: Dendro, its modules, the brightness and the settings.
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import mark from '../brand/mark-128.png';
@@ -63,6 +63,16 @@ export const Bar = ({ state, current, onArrive, onOpen = hub.open }: BarProps) =
       last.current = lit;
     }
   }, [lit]);
+
+  // The browser's own menu offers to reload or print the page. It only makes sense for text.
+  useEffect(() => {
+    const onMenu = (event: MouseEvent) => {
+      const field = (event.target as Element).closest('input, textarea');
+      if (!field && !window.getSelection()?.toString()) event.preventDefault();
+    };
+    window.addEventListener('contextmenu', onMenu);
+    return () => window.removeEventListener('contextmenu', onMenu);
+  }, []);
 
   const fr = state?.language !== 'en';
   const open = (route: string) => {

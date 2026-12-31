@@ -23,7 +23,6 @@ import {
   GIF_EXPORT_MAX_DURATION_MS,
   MAX_VIDEO_DURATION_SECONDS,
   PENDING_KEY,
-  QUEUE_LIMIT,
   SETTINGS_KEY,
   VIDEO_FRAME_RATE,
 } from './lib/constants';
@@ -34,6 +33,7 @@ import type { MessageKey } from './lib/locales/en';
 import { invoke, isTauri } from './lib/native';
 import { recognizeText } from './lib/ocr';
 import { previewSettings } from './lib/preview';
+import { problemText } from './lib/problems';
 import { loadDeviceState, loadPendingQueue, loadSettings } from './lib/settings';
 import type {
   CaptureFileInfo,
@@ -101,6 +101,8 @@ interface Latest {
   item: LibraryItem;
   /** Full PNG of a capture taken in this session, kept in memory to avoid reading it back from disk. */
   pngBase64?: string;
+  /** Whether that PNG is in the clipboard. */
+  copied?: boolean;
 }
 
 /** The image open in the annotation editor, with its full-resolution data. */
@@ -175,8 +177,13 @@ export const useController = (language: Language) => {
   const [pending, setPending] = useState<PendingUpload[]>(loadPendingQueue);
   const [uploading, setUploading] = useState<string[]>([]);
   const [latest, setLatest] = useState<Latest | null>(null);
-  /** The operation in progress ('area', 'screen-<id>', 'record-<id>', 'drive-link', ...), or null. */
+  /** The capture or recording in progress ('area', 'screen-<id>', 'record-<id>', ...), or null. */
   const [busy, setBusy] = useState<string | null>(null);
+  /** The service being connected. Captures go on meanwhile: the person may never answer the browser. */
+  const [linking, setLinking] = useState<UploadDestination | null>(null);
+  const [importing, setImporting] = useState(false);
+  /** Captures being saved and exports being written, which quitting would lose. */
+  const [jobs, setJobs] = useState(0);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [picker, setPicker] = useState<DisplayPicker | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -185,6 +192,8 @@ export const useController = (language: Language) => {
   const [editingVideo, setEditingVideo] = useState<LibraryItem | null>(null);
   const [immersive, setImmersive] = useState(false);
   const [recordingShortcut, setRecordingShortcut] = useState<ShortcutField | null>(null);
+  /** Global shortcuts Windows refused, because another app already has them. */
+  const [refusedShortcuts, setRefusedShortcuts] = useState<ShortcutField[]>([]);
   const [indexing, setIndexing] = useState<{ done: number; total: number } | null>(null);
   const [reading, setReading] = useState<string[]>([]);
   /** Progress (0 to 1) of running video compressions and video edit renders, by capture id. */
@@ -200,21 +209,50 @@ export const useController = (language: Language) => {
   const discordRef = useRef(discord);
   const libraryRef = useRef(library);
   const latestRef = useRef(latest);
+  const pendingRef = useRef(pending);
+  const uploadingRef = useRef<string[]>([]);
   const busyRef = useRef<string | null>(null);
+  const linkingRef = useRef<UploadDestination | null>(null);
+  const importingRef = useRef(false);
   const toastId = useRef(0);
   languageRef.current = language;
   settingsRef.current = settings;
+  deviceRef.current = device;
+  googleDriveRef.current = googleDrive;
+  discordRef.current = discord;
   libraryRef.current = library;
   latestRef.current = latest;
+  pendingRef.current = pending;
 
   const setBusyState = useCallback((value: string | null) => {
     busyRef.current = value;
     setBusy(value);
   }, []);
+  const setLinkingState = useCallback((value: UploadDestination | null) => {
+    linkingRef.current = value;
+    setLinking(value);
+  }, []);
+  const setImportingState = useCallback((value: boolean) => {
+    importingRef.current = value;
+    setImporting(value);
+  }, []);
+  const setUploadingState = useCallback((change: (current: string[]) => string[]) => {
+    uploadingRef.current = change(uploadingRef.current);
+    setUploading(uploadingRef.current);
+  }, []);
+  const track = useCallback(async <T,>(job: () => Promise<T>): Promise<T> => {
+    setJobs((count) => count + 1);
+    try {
+      return await job();
+    } finally {
+      setJobs((count) => count - 1);
+    }
+  }, []);
 
   // --- Messages ---
   const say = useCallback((key: MessageKey, vars?: Record<string, string | number>) =>
     translate(languageRef.current, key, vars), []);
+  const problem = useCallback((error: unknown, fallback = '?') => problemText(error, languageRef.current) || fallback, []);
 
   /**
    * Shows a toast and returns its id. Passing a previous id as `slot` replaces that toast in place. Only the
@@ -222,10 +260,12 @@ export const useController = (language: Language) => {
    */
   const notify = useCallback((tone: ToastTone, text: string, slot?: number): number => {
     const id = slot ?? (toastId.current += 1);
-    setToasts((current) => {
-      const next = current.filter((toast) => toast.id !== id);
-      return [...next, { id, tone, text }].slice(-4);
-    });
+    const added: Toast = { id, tone, text };
+    setToasts((current) => [...current.filter((toast) => toast.id !== id), added].slice(-4));
+    // Toasts only leave by themselves on screen. While the window is away, only warnings wait for it.
+    if (tone === 'ok' || tone === 'info') {
+      window.setTimeout(() => setToasts((current) => current.filter((toast) => toast !== added)), 10_000);
+    }
     return id;
   }, []);
   const dismissToast = useCallback((id: number) => {
@@ -238,18 +278,11 @@ export const useController = (language: Language) => {
     saveJson(SETTINGS_KEY, settings);
   }, [settings]);
   useEffect(() => {
-    deviceRef.current = device;
     if (hasPairedDevice(device)) saveJson(DEVICE_KEY, device);
     else localStorage.removeItem(DEVICE_KEY);
   }, [device]);
   useEffect(() => {
-    googleDriveRef.current = googleDrive;
-  }, [googleDrive]);
-  useEffect(() => {
-    discordRef.current = discord;
-  }, [discord]);
-  useEffect(() => {
-    saveJson(PENDING_KEY, pending.slice(0, QUEUE_LIMIT));
+    saveJson(PENDING_KEY, pending);
   }, [pending]);
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((current) => ({ ...current, ...patch }));
@@ -259,16 +292,21 @@ export const useController = (language: Language) => {
     // Surface unhandled rejections as a toast instead of failing silently. User cancellations are ignored.
     const onRejection = (event: PromiseRejectionEvent) => {
       console.warn('Unhandled rejection', event.reason);
-      const reason = errorMessage(event.reason);
+      const reason = problem(event.reason, '');
       if (reason && reason !== CANCELED) notify('warn', say('msg.error', { reason }));
     };
     window.addEventListener('unhandledrejection', onRejection);
     return () => window.removeEventListener('unhandledrejection', onRejection);
-  }, [notify, say]);
+  }, [notify, problem, say]);
 
   // --- Window ---
-  /** Whether the main window was visible when the current capture started. */
-  const mainWasVisible = useRef(false);
+  /**
+   * What became of the main window for the current capture: `hidden` by it, left on screen, or `away` before it.
+   * Behind a fullscreen app, nothing moved.
+   */
+  const mainWindow = useRef<'away' | 'behind' | 'hidden' | 'onScreen'>('away');
+  /** Whether that capture was started from this window, which then comes back in front of everything. */
+  const mainWasInFront = useRef(false);
   const windowOps = useRef<Promise<void>>(Promise.resolve());
 
   // The window has a single size, kept by the backend. The viewer and the editors can take the whole
@@ -297,26 +335,25 @@ export const useController = (language: Language) => {
     };
   }, [immersive]);
 
-  // Show/hide requests are serialized. Interleaved calls can leave the window hidden while its taskbar
-  // button remains.
+  // Show and hide requests are serialized, so that the last one asked is the one that stays.
   const queueWindowOp = useCallback(<T,>(op: () => Promise<T>): Promise<T> => {
     const result = windowOps.current.then(op, op);
     windowOps.current = result.then(() => undefined, () => undefined);
     return result;
   }, []);
 
-  const showMainWindow = useCallback(async () => {
+  /** Shows the window again after a capture, or brings it `forward` because the person asked for it. */
+  const showMainWindow = useCallback(async (forward = false) => {
     if (!isTauri) return;
     await queueWindowOp(async () => {
       try {
-        // Same sequence as the tray menu (show, unminimize, taskbar button, focus). The fallback below
-        // repeats it from the frontend.
-        await invoke('present_main_window');
+        // Same sequence as the tray menu (show, unminimize, focus), except behind a fullscreen app. The
+        // fallback below repeats it from the frontend.
+        await invoke('present_main_window', { forward });
       } catch {
         const win = getCurrentWindow();
         await win.show().catch(() => undefined);
         await win.unminimize().catch(() => undefined);
-        await win.setSkipTaskbar(false).catch(() => undefined);
         await win.setFocus().catch(() => undefined);
       }
       const win = getCurrentWindow();
@@ -326,16 +363,27 @@ export const useController = (language: Language) => {
 
   const hideMainWindowForCapture = useCallback(async (force = false) => {
     if (!isTauri) return;
+    mainWasInFront.current = await invoke<boolean>('main_window_in_front').catch(() => false);
+    mainWindow.current = 'away';
     // Dendro's window is never in a capture, whatever the setting says about this one.
     const aside = await hub.stepAside();
     await queueWindowOp(async () => {
       const win = getCurrentWindow();
-      mainWasVisible.current = await win.isVisible().catch(() => false);
-      const hide = mainWasVisible.current && (force || settingsRef.current.hideDuringCapture);
+      // Windows reports a minimized window as visible, but it is not in the way and must stay minimized.
+      const visible = (await win.isVisible().catch(() => false)) && !(await win.isMinimized().catch(() => false));
+      // Behind a game or a fullscreen video it is not in the way either, and stays there: bringing it
+      // back afterwards would take the person out of it.
+      const behind = visible && !mainWasInFront.current && (await invoke<boolean>('behind_fullscreen_app').catch(() => false));
+      const hide = visible && !behind && (force || settingsRef.current.hideDuringCapture);
+      if (visible) mainWindow.current = behind ? 'behind' : hide ? 'hidden' : 'onScreen';
       if (hide) {
-        // Hide the window before removing its taskbar button, in the same order as the backend.
+        // Nobody would see the rest, and its sound would end up in a recording.
+        document.querySelectorAll('video').forEach((video) => video.pause());
+        // Hiding or showing a window in full screen gives it the focus, which would take the person out
+        // of a game. The video player has a full screen of its own, which does not end with the window's.
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        await win.setFullscreen(false).catch(() => undefined);
         await win.hide().catch(() => undefined);
-        await win.setSkipTaskbar(true).catch(() => undefined);
         // Retry while the window still reports itself as visible.
         for (let attempt = 0; attempt < 4; attempt += 1) {
           if (!(await win.isVisible().catch(() => false))) break;
@@ -348,17 +396,18 @@ export const useController = (language: Language) => {
     });
   }, [queueWindowOp]);
 
-  /** Puts back the window that was visible before the capture: this one, or the one Dendro hid. */
+  /** Puts back the window hidden for the capture: this one, or the one Dendro hid. */
   const restoreAfterCancel = useCallback(async () => {
-    const visible = mainWasVisible.current;
-    mainWasVisible.current = false;
-    if (visible) await showMainWindow();
-    else hub.stepBack();
+    const before = mainWindow.current;
+    mainWindow.current = 'away';
+    if (before === 'hidden') await showMainWindow(mainWasInFront.current);
+    else if (before === 'away') hub.stepBack();
   }, [showMainWindow]);
 
-  /** Shows this window when it was visible before the capture, or when `showAfterCapture` is on. */
+  /** Shows this window when it was hidden for the capture, or when `showAfterCapture` is on. */
   const presentAfterCapture = useCallback(async () => {
-    if (!mainWasVisible.current && settingsRef.current.showAfterCapture) {
+    const before = mainWindow.current;
+    if (before !== 'hidden' && before !== 'behind' && settingsRef.current.showAfterCapture) {
       // Do not take focus from a fullscreen game or video. The capture is still copied and saved.
       const fullscreen = await invoke<boolean>('fullscreen_app_active').catch(() => false);
       if (!fullscreen) {
@@ -427,10 +476,10 @@ export const useController = (language: Language) => {
     try {
       return (await invoke<string | null>('library_pick_folder', { title: say('setup.folder.label') })) || null;
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, 'folder') }));
+      notify('warn', say('msg.error', { reason: problem(error) }));
       return null;
     }
-  }, [notify, say]);
+  }, [notify, problem, say]);
 
   const setLibraryFolder = useCallback(async (path: string | null, quiet = false): Promise<boolean> => {
     try {
@@ -439,29 +488,29 @@ export const useController = (language: Language) => {
       if (!quiet) notify('ok', say('msg.folderChanged'));
       return true;
     } catch (error) {
-      notify('warn', say('msg.folderFailed', { reason: errorMessage(error, '?') }));
+      notify('warn', say('msg.folderFailed', { reason: problem(error) }));
       return false;
     }
-  }, [notify, say]);
+  }, [notify, problem, say]);
 
   const importDendro = useCallback(async () => {
-    if (busyRef.current || !isTauri) return;
-    setBusyState('library-import');
+    if (importingRef.current || !isTauri) return;
+    setImportingState(true);
     const slot = notify('busy', say('msg.importing'));
     try {
       const report = await invoke<{ copied: number; existing: number; skipped: number }>('import_dendro_library');
       notify(report.skipped ? 'info' : 'ok', say('settings.storage.imported', report), slot);
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, 'folder') }), slot);
+      notify('warn', say('msg.error', { reason: problem(error) }), slot);
     } finally {
       await loadLibrary();
-      setBusyState(null);
+      setImportingState(false);
     }
-  }, [loadLibrary, notify, say, setBusyState]);
+  }, [loadLibrary, notify, problem, say, setImportingState]);
 
   const openLibraryFolder = useCallback(() => {
-    invoke('open_library_folder').catch((error) => notify('warn', say('msg.openFailed', { reason: errorMessage(error, '?') })));
-  }, [notify, say]);
+    invoke('open_library_folder').catch((error) => notify('warn', say('msg.openFailed', { reason: problem(error) })));
+  }, [notify, problem, say]);
 
   // --- Services ---
   const refreshGoogleDrive = useCallback(async () => {
@@ -505,10 +554,27 @@ export const useController = (language: Language) => {
     return discordRef.current.paired;
   }, []);
 
-  // Incremented on every link or pairing attempt. Results from a superseded or cancelled attempt are ignored.
-  const driveAttempt = useRef(0);
+  // Incremented by every link or pairing attempt and by its cancellation. What an earlier attempt still
+  // answers is ignored.
+  const linkAttempt = useRef(0);
+  const cancelLinking = useCallback(() => {
+    const service = linkingRef.current;
+    if (!service) return;
+    linkAttempt.current += 1;
+    setLinkingState(null);
+    setDiscordPairing(null);
+    if (service === 'googleDrive') void invoke('google_drive_cancel_link').catch(() => undefined);
+    if (service === 'discord') void invoke('discord_cancel_pairing', { attempt: null }).catch(() => undefined);
+  }, [setLinkingState]);
+  const beginLinking = useCallback((service: UploadDestination): number => {
+    // The backend drops an earlier attempt for the same service by itself.
+    if (linkingRef.current !== service) cancelLinking();
+    setDiscordPairing(null);
+    setLinkingState(service);
+    return (linkAttempt.current += 1);
+  }, [cancelLinking, setLinkingState]);
+
   const linkGoogleDrive = useCallback(async (secret: string): Promise<boolean> => {
-    if (busyRef.current && busyRef.current !== 'drive-link') return false;
     const clientId = settingsRef.current.googleDriveClientId.trim();
     const clientSecret = secret.trim();
     const refuse = (key: MessageKey) => {
@@ -519,28 +585,33 @@ export const useController = (language: Language) => {
     if (!clientSecret) return refuse('drive.err.noSecret');
     if (!clientId.endsWith('.apps.googleusercontent.com')) return refuse('drive.err.idFormat');
     if (clientSecret.endsWith('.apps.googleusercontent.com')) return refuse('drive.err.secretFormat');
-    const attempt = (driveAttempt.current += 1);
-    setBusyState('drive-link');
+    const attempt = beginLinking('googleDrive');
     try {
       const linked = await withTimeout(
         invoke<{ email?: string | null; folderId: string; folderName: string }>('google_drive_link', { clientId, clientSecret }),
-        90_000,
+        // The backend waits three minutes for the browser: giving up sooner here would report a failure
+        // while the account can still be linked.
+        200_000,
         say('drive.err.timeout'),
       );
-      if (driveAttempt.current !== attempt) return false;
+      if (linkAttempt.current !== attempt) {
+        // The account was accepted just before the cancellation reached the backend.
+        await refreshGoogleDrive();
+        return false;
+      }
       setGoogleDrive({ configured: true, linked: true, clientId, email: linked.email, folderId: linked.folderId, folderName: linked.folderName });
       updateSettings({ destination: 'googleDrive' });
       notify('ok', say('msg.linked', { service: serviceName('googleDrive') }));
       return true;
     } catch (error) {
-      if (driveAttempt.current !== attempt) return false;
-      notify('warn', errorMessage(error, say('drive.err.timeout')));
+      if (linkAttempt.current !== attempt) return false;
+      notify('warn', problem(error, say('drive.err.timeout')));
       await refreshGoogleDrive();
       return false;
     } finally {
-      if (driveAttempt.current === attempt) setBusyState(null);
+      if (linkAttempt.current === attempt) setLinkingState(null);
     }
-  }, [notify, refreshGoogleDrive, say, serviceName, setBusyState, updateSettings]);
+  }, [beginLinking, notify, problem, refreshGoogleDrive, say, serviceName, setLinkingState, updateSettings]);
 
   const unlinkGoogleDrive = useCallback(async () => {
     try {
@@ -549,21 +620,17 @@ export const useController = (language: Language) => {
       await refreshGoogleDrive();
       notify('info', say('msg.unlinked', { service: serviceName('googleDrive') }));
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, '?') }));
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, refreshGoogleDrive, say, serviceName]);
+  }, [notify, problem, refreshGoogleDrive, say, serviceName]);
 
-  const discordAttempt = useRef(0);
   const pairDiscord = useCallback(async (secret: string): Promise<boolean> => {
-    if (busyRef.current && busyRef.current !== 'discord-pair') return false;
     const botToken = secret.trim();
     if (!botToken) {
       notify('warn', say('discord.err.noToken'));
       return false;
     }
-    const attempt = (discordAttempt.current += 1);
-    setBusyState('discord-pair');
-    setDiscordPairing(null);
+    const attempt = beginLinking('discord');
     try {
       const begun = await withTimeout(
         invoke<{ attempt: number; code: string; channelName: string; guildName?: string | null }>('discord_begin_pairing', {
@@ -573,33 +640,34 @@ export const useController = (language: Language) => {
         30_000,
         say('discord.err.timeout'),
       );
-      if (discordAttempt.current !== attempt) return false;
+      if (linkAttempt.current !== attempt) return false;
       setDiscordPairing({ code: begun.code, channelName: begun.channelName, guildName: begun.guildName });
-      await withTimeout(invoke('discord_wait_pairing', { attempt: begun.attempt }), 330_000, say('discord.err.pairTimeout'));
-      if (discordAttempt.current !== attempt) return false;
+      await withTimeout(
+        invoke('discord_wait_pairing', { attempt: begun.attempt, language: languageRef.current }),
+        330_000,
+        say('discord.err.pairTimeout'),
+      );
+      if (linkAttempt.current !== attempt) {
+        // The code was accepted just before the cancellation reached the backend.
+        await refreshDiscord();
+        return false;
+      }
       setDiscordPairing(null);
       updateSettings({ destination: 'discord' });
       await refreshDiscord();
       notify('ok', say('msg.linked', { service: serviceName('discord') }));
       return true;
     } catch (error) {
-      if (discordAttempt.current !== attempt) return false;
+      if (linkAttempt.current !== attempt) return false;
       setDiscordPairing(null);
       void invoke('discord_cancel_pairing', { attempt: null }).catch(() => undefined);
-      notify('warn', errorMessage(error, say('discord.err.timeout')));
+      notify('warn', problem(error, say('discord.err.timeout')));
       await refreshDiscord();
       return false;
     } finally {
-      if (discordAttempt.current === attempt) setBusyState(null);
+      if (linkAttempt.current === attempt) setLinkingState(null);
     }
-  }, [notify, refreshDiscord, say, serviceName, setBusyState, updateSettings]);
-
-  const cancelDiscordPairing = useCallback(() => {
-    discordAttempt.current += 1;
-    setDiscordPairing(null);
-    void invoke('discord_cancel_pairing', { attempt: null }).catch(() => undefined);
-    setBusyState(null);
-  }, [setBusyState]);
+  }, [beginLinking, notify, problem, refreshDiscord, say, serviceName, setLinkingState, updateSettings]);
 
   const unpairDiscord = useCallback(async () => {
     try {
@@ -608,9 +676,9 @@ export const useController = (language: Language) => {
       await refreshDiscord();
       notify('info', say('msg.unlinked', { service: serviceName('discord') }));
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, '?') }));
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, refreshDiscord, say, serviceName]);
+  }, [notify, problem, refreshDiscord, say, serviceName]);
 
   const apiPost = useCallback(async <T,>(base: string, path: string, body: unknown, token?: string): Promise<T> => {
     let response: Response;
@@ -620,6 +688,7 @@ export const useController = (language: Language) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60_000),
       });
     } catch {
       throw new Error(say('dendro.err.unreachable'));
@@ -636,7 +705,7 @@ export const useController = (language: Language) => {
       notify('warn', say('dendro.err.address'));
       return false;
     }
-    setBusyState('dendro-pair');
+    const attempt = beginLinking('dendroApi');
     try {
       const key = await invoke<{ publicKey: string }>('ensure_device_keypair');
       const platform = await invoke<string>('platform_label').catch(() => 'unknown');
@@ -649,18 +718,19 @@ export const useController = (language: Language) => {
       });
       const paired = { deviceId: result.deviceId, publicKey: key.publicKey, apiBaseUrl: base };
       if (!hasPairedDevice(paired)) throw new Error(say('dendro.err.repair'));
+      if (linkAttempt.current !== attempt) return false;
       setDevice(paired);
       deviceRef.current = paired;
       updateSettings({ destination: 'dendroApi', apiBaseUrl: base });
       notify('ok', say('msg.linked', { service: serviceName('dendroApi') }));
       return true;
     } catch (error) {
-      notify('warn', errorMessage(error, say('dendro.err.unreachable')));
+      if (linkAttempt.current === attempt) notify('warn', problem(error, say('dendro.err.unreachable')));
       return false;
     } finally {
-      setBusyState(null);
+      if (linkAttempt.current === attempt) setLinkingState(null);
     }
-  }, [apiPost, notify, say, serviceName, setBusyState, updateSettings]);
+  }, [apiPost, beginLinking, notify, problem, say, serviceName, setLinkingState, updateSettings]);
 
   const unpairDendro = useCallback(() => {
     setDevice(null);
@@ -761,6 +831,7 @@ export const useController = (language: Language) => {
           method: 'PUT',
           headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${token}` },
           body: chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer,
+          signal: AbortSignal.timeout(300_000),
         });
       } catch {
         throw new Error(say('dendro.err.unreachable'));
@@ -823,6 +894,7 @@ export const useController = (language: Language) => {
         windowTitle: capture.windowTitle,
         ocrPending,
       },
+      language: languageRef.current,
     });
     return { discordMessageId: result.messageId, discordChannelId: result.channelId, discordMessageUrl: result.messageUrl };
   }, []);
@@ -862,12 +934,15 @@ export const useController = (language: Language) => {
             ocrText: text || '',
             ocrFailed: text === null,
           },
+          language: languageRef.current,
         });
       }
     } catch (error) {
       console.warn('Could not send the recognised text to the service', error);
+      // The account may have been unlinked from Google's side.
+      if (capture.googleDriveFileId) void refreshGoogleDrive();
     }
-  }, []);
+  }, [refreshGoogleDrive]);
 
   const removePendingEntry = useCallback((id: string, destination: UploadDestination) => {
     setPending((current) => {
@@ -890,11 +965,14 @@ export const useController = (language: Language) => {
     const { destination } = entry;
     const service = serviceName(destination);
     const slot = options.quiet ? undefined : notify('busy', say('msg.sending', { service }));
-    setUploading((current) => [...current, entry.id]);
-    setPending((current) => [
-      { ...entry, error: undefined },
-      ...current.filter((item) => !(item.id === entry.id && item.destination === destination)),
-    ].slice(0, QUEUE_LIMIT));
+    setUploadingState((current) => [...current, entry.id]);
+    setPending((current) => {
+      const sending = { ...entry, error: undefined };
+      const waiting = current.some((item) => item.id === entry.id && item.destination === destination);
+      // One that is sent again keeps its place in the list.
+      if (!waiting) return [sending, ...current];
+      return current.map((item) => (item.id === entry.id && item.destination === destination ? sending : item));
+    });
     try {
       const wantsText = !isVideo(entry) && Boolean(options.text);
       const patch = destination === 'dendroApi'
@@ -912,12 +990,17 @@ export const useController = (language: Language) => {
     } catch (error) {
       const reason = errorMessage(error, '?');
       setPending((current) => current.map((item) => (item.id === entry.id && item.destination === destination ? { ...item, error: reason } : item)));
-      notify('warn', say('msg.uploadFailed', { service, reason }), slot);
+      notify('warn', say('msg.uploadFailed', { service, reason: problem(error) }), slot);
+      // The account may have been unlinked from Google's side.
+      if (destination === 'googleDrive') void refreshGoogleDrive();
       return false;
     } finally {
-      setUploading((current) => current.filter((id) => id !== entry.id));
+      setUploadingState((current) => current.filter((id) => id !== entry.id));
     }
-  }, [notify, patchItem, pushTextToService, removePendingEntry, say, serviceName, uploadToDendro, uploadToDiscord, uploadToDrive]);
+  }, [
+    notify, patchItem, problem, pushTextToService, refreshGoogleDrive, removePendingEntry, say, serviceName, setUploadingState,
+    uploadToDendro, uploadToDiscord, uploadToDrive,
+  ]);
 
   /** Deletes a recording that was kept only for its upload, unless the library still uses that file. */
   const dropTransientFile = useCallback((entry: PendingUpload) => {
@@ -936,12 +1019,25 @@ export const useController = (language: Language) => {
     if (sent) dropTransientFile(entry);
   }, [dropTransientFile, notify, say, sendCapture, serviceName, serviceReady]);
 
+  const retryingAll = useRef(false);
   const retryAllPending = useCallback(async () => {
-    // Upload sequentially to stay under the services' rate limits.
-    for (const entry of pending) {
-      if (serviceReady(entry.destination)) await retryPending(entry);
+    if (retryingAll.current) return;
+    retryingAll.current = true;
+    const waiting = pendingRef.current;
+    try {
+      for (const destination of new Set(waiting.map((entry) => entry.destination))) {
+        if (!serviceReady(destination)) notify('warn', say('capture.notReady', { service: serviceName(destination) }));
+      }
+      // Upload sequentially to stay under the services' rate limits.
+      for (const entry of waiting) {
+        // Meanwhile, an entry can have been removed or retried by itself.
+        const still = pendingRef.current.some((item) => item.id === entry.id && item.destination === entry.destination);
+        if (still && !uploadingRef.current.includes(entry.id) && serviceReady(entry.destination)) await retryPending(entry);
+      }
+    } finally {
+      retryingAll.current = false;
     }
-  }, [pending, retryPending, serviceReady]);
+  }, [notify, retryPending, say, serviceName, serviceReady]);
 
   const removePending = useCallback((entry: PendingUpload) => {
     removePendingEntry(entry.id, entry.destination);
@@ -950,8 +1046,10 @@ export const useController = (language: Language) => {
   }, [dropTransientFile, notify, removePendingEntry, say]);
 
   // --- Text recognition ---
+  const readingRef = useRef(new Set<string>());
   /** Runs OCR on an image and stores the result. Resolves to null when recognition fails. */
   const readText = useCallback(async (item: CaptureMeta, pngBase64: string): Promise<string | null> => {
+    readingRef.current.add(item.id);
     setReading((current) => [...current, item.id]);
     try {
       const text = await recognizeText(pngBase64);
@@ -962,6 +1060,7 @@ export const useController = (language: Language) => {
       await patchItem(item.id, { ocrState: 'failed' });
       return null;
     } finally {
+      readingRef.current.delete(item.id);
       setReading((current) => current.filter((id) => id !== item.id));
     }
   }, [patchItem]);
@@ -970,17 +1069,18 @@ export const useController = (language: Language) => {
   const readItemText = useCallback(async (item: LibraryItem) => {
     try {
       await readText(item, await pngFor(item));
-    } catch {
-      notify('warn', say('msg.noFile'));
+    } catch (error) {
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, pngFor, readText, say]);
+  }, [notify, pngFor, problem, readText, say]);
 
   // Background OCR for image captures without an OCR state (taken with recognition off, or copied from
   // an earlier version). Processes one capture at a time.
   const indexerRunning = useRef(false);
   useEffect(() => {
     if (!settings.ocrEnabled || !libraryLoaded || indexerRunning.current) return;
-    const needsReading = (item: LibraryItem) => !isVideo(item) && item.fileExists && !item.ocrState;
+    const needsReading = (item: LibraryItem) =>
+      !isVideo(item) && item.fileExists && !item.ocrState && !readingRef.current.has(item.id);
     const total = library.filter(needsReading).length;
     if (total === 0) return;
     indexerRunning.current = true;
@@ -990,8 +1090,8 @@ export const useController = (language: Language) => {
       const skipped = new Set<string>();
       for (;;) {
         if (!settingsRef.current.ocrEnabled) break;
-        // Pause while a capture or another operation is in progress.
-        if (busyRef.current) {
+        // Pause while a capture or an import is in progress.
+        if (busyRef.current || importingRef.current) {
           await wait(800);
           continue;
         }
@@ -1042,7 +1142,8 @@ export const useController = (language: Language) => {
       return { keepFile: true, send: null };
     }
     if (destination === 'discord' && sizeBytes > DISCORD_MAX_UPLOAD_BYTES) {
-      notify('warn', say('msg.discordTooBig', { size: (sizeBytes / 1_000_000).toFixed(1) }));
+      const size = new Intl.NumberFormat(languageRef.current, { maximumFractionDigits: 1 }).format(sizeBytes / 1_000_000);
+      notify('warn', say('msg.discordTooBig', { size }));
       return { keepFile: true, send: null };
     }
     return { keepFile: keepLocalCopy, send: destination };
@@ -1051,12 +1152,23 @@ export const useController = (language: Language) => {
   /**
    * Handles a new or edited still image: copies it to the clipboard, saves it to the library (replacing
    * the existing file with `replace`), starts OCR and uploads it when an online destination is set.
+   *
+   * `onSaved` is for an edited image, which stays in its editor until it is saved: nothing is shown before,
+   * and a failure to save is thrown instead of reported.
    */
   const ingestImage = useCallback(async (
     pngBase64: string,
     meta: CaptureMeta,
-    options: { replace?: boolean } = {},
+    options: { replace?: boolean; onSaved?: () => void } = {},
   ) => {
+    const { onSaved } = options;
+    // Base64 encodes 3 bytes in 4 characters.
+    const route = routeFor(Math.round(pngBase64.length * 0.75));
+    const provisional: LibraryItem = { ...meta, fileExists: false, fileSize: 0 };
+    if (!onSaved) {
+      setLatest({ item: provisional, pngBase64 });
+      setCaptureCount((count) => count + 1);
+    }
     let copied = true;
     try {
       await invoke('copy_png_to_clipboard', { pngBase64 });
@@ -1065,11 +1177,7 @@ export const useController = (language: Language) => {
       console.warn('Could not copy the capture', error);
       copied = false;
     }
-    // Base64 encodes 3 bytes in 4 characters.
-    const route = routeFor(Math.round(pngBase64.length * 0.75));
-    const provisional: LibraryItem = { ...meta, fileExists: false, fileSize: 0 };
-    setLatest({ item: provisional, pngBase64 });
-    setCaptureCount((count) => count + 1);
+    setLatest((current) => (current?.item.id === meta.id ? { ...current, copied } : current));
 
     let item = provisional;
     try {
@@ -1087,10 +1195,16 @@ export const useController = (language: Language) => {
           });
       item = { ...(toLibraryItem(record) ?? provisional), rev: Date.now() };
       upsertItem(item);
-      setLatest({ item, pngBase64 });
-      if (!route.send) notify(copied ? 'ok' : 'warn', say(copied ? 'msg.saved' : 'msg.clipboardFailed'));
+      setLatest({ item, pngBase64, copied });
+      if (onSaved) {
+        setCaptureCount((count) => count + 1);
+        onSaved();
+      }
+      if (!copied) notify('warn', say('msg.clipboardFailed'));
+      else if (!route.send) notify('ok', say('msg.saved'));
     } catch (error) {
-      notify('warn', say('msg.saveFailed', { reason: errorMessage(error, '?') }));
+      if (onSaved) throw error;
+      notify('warn', say('msg.saveFailed', { reason: problem(error) }));
     }
 
     const text = settingsRef.current.ocrEnabled ? readText(item, pngBase64) : undefined;
@@ -1100,7 +1214,7 @@ export const useController = (language: Language) => {
       });
       await sendCapture({ ...meta, destination: route.send }, { pngBase64, text });
     }
-  }, [notify, readText, routeFor, say, sendCapture, upsertItem]);
+  }, [notify, problem, readText, routeFor, say, sendCapture, upsertItem]);
 
   const processCapture = useCallback(async (mode: CaptureMode, capture: NativeCapture, context: WindowContext | null) => {
     const now = new Date();
@@ -1121,8 +1235,8 @@ export const useController = (language: Language) => {
       appVersion: APP_VERSION,
     };
     meta.sourceName = captureFileName(now, meta);
-    await ingestImage(capture.pngBase64, meta);
-  }, [ingestImage]);
+    await track(() => ingestImage(capture.pngBase64, meta));
+  }, [ingestImage, track]);
 
   const processRecording = useCallback(async (
     mode: CaptureMode,
@@ -1173,7 +1287,9 @@ export const useController = (language: Language) => {
       upsertItem(item);
       if (!route.send) notify('ok', say('msg.recordingSaved'));
     } catch (error) {
-      notify('warn', say('msg.saveFailed', { reason: errorMessage(error, '?') }));
+      // The recording is still in the app's own folder, from where it can be saved elsewhere.
+      item = { ...item, filePath: result.filePath, fileExists: true, fileSize: size };
+      notify('warn', say('msg.saveFailed', { reason: problem(error) }));
     }
     setLatest({ item });
     setCaptureCount((count) => count + 1);
@@ -1182,14 +1298,13 @@ export const useController = (language: Language) => {
       const source = item.filePath || result.filePath;
       await sendCapture({ ...meta, destination: route.send, filePath: source });
     }
-  }, [notify, routeFor, say, sendCapture, upsertItem]);
+  }, [notify, problem, routeFor, say, sendCapture, upsertItem]);
 
   const failCapture = useCallback(async (error: unknown) => {
     await restoreAfterCancel();
     setBusyState(null);
-    const reason = errorMessage(error, '?');
-    if (reason !== CANCELED) notify('warn', say('msg.captureFailed', { reason }));
-  }, [notify, restoreAfterCancel, say, setBusyState]);
+    if (errorMessage(error) !== CANCELED) notify('warn', say('msg.captureFailed', { reason: problem(error) }));
+  }, [notify, problem, restoreAfterCancel, say, setBusyState]);
 
   const startAreaCapture = useCallback(async () => {
     if (busyRef.current) return;
@@ -1207,15 +1322,18 @@ export const useController = (language: Language) => {
         delayedCaptureSeconds: clamp(settingsRef.current.delaySeconds, 0, 10),
         freeze: settingsRef.current.freezeSelection,
       });
+      // Started before the window is shown, so it opens on the new image.
+      const done = processCapture('area', capture, context);
       await presentAfterCapture();
       setBusyState(null);
-      await processCapture('area', capture, context);
+      await done;
     } catch (error) {
       await failCapture(error);
     }
   }, [failCapture, hideMainWindowForCapture, presentAfterCapture, processCapture, readWindowContext, setBusyState]);
 
   const captureDisplay = useCallback(async (monitorId: number) => {
+    if (busyRef.current) return;
     setPicker(null);
     setBusyState(`screen-${monitorId}`);
     try {
@@ -1225,9 +1343,10 @@ export const useController = (language: Language) => {
         monitorId,
         qualityScale: settingsRef.current.qualityScale,
       });
+      const done = processCapture('fullscreen', capture, context);
       await presentAfterCapture();
       setBusyState(null);
-      await processCapture('fullscreen', capture, context);
+      await done;
     } catch (error) {
       await failCapture(error);
     }
@@ -1248,7 +1367,7 @@ export const useController = (language: Language) => {
     const x = monitor ? Math.round((monitor.workArea.position.x + (monitor.workArea.size.width - width * scale) / 2) / scale) : undefined;
     const y = monitor ? Math.round((monitor.workArea.position.y + 20 * scale) / scale) : undefined;
     const controls = new WebviewWindow('recording-controls', {
-      url: `/?recordingControls=1&recordingId=${encodeURIComponent(session.id)}&mode=${session.mode}&durationMs=${session.durationMs}&hasAudio=${session.hasAudio ? '1' : '0'}&lang=${languageRef.current}`,
+      url: `/?recordingControls=1&recordingId=${encodeURIComponent(session.id)}&mode=${session.mode}&durationMs=${session.durationMs}&hasAudio=${session.hasAudio ? '1' : '0'}&lang=${languageRef.current}&startedAt=${Date.now()}`,
       x,
       y,
       width,
@@ -1259,8 +1378,9 @@ export const useController = (language: Language) => {
       resizable: false,
       skipTaskbar: true,
       visible: true,
-      // Leave the focus on the app being recorded, often a game.
+      // Leave the focus on the app being recorded, often a game, even when a button is clicked.
       focus: false,
+      focusable: false,
       shadow: true,
       // Excluded from screen capture so the controls do not appear in the recording.
       contentProtected: true,
@@ -1288,16 +1408,26 @@ export const useController = (language: Language) => {
     await invoke('start_video_recording', {
       request: { id, mode, monitorId: options.monitorId, rect: options.rect, durationMs, frameRate: VIDEO_FRAME_RATE, includeAudio: hasAudio },
     });
-    await openRecordingControls(state).catch((error) => console.warn('Could not open the recording controls', error));
-  }, [openRecordingControls, setBusyState]);
+    // The person may have started a game by the time it ends, or left the one they were in.
+    mainWasInFront.current = false;
+    if (mainWindow.current === 'behind') mainWindow.current = 'away';
+    // Already over, for example when the screen could not be recorded.
+    if (!recordingContext.current[id]) return;
+    await openRecordingControls(state).catch((error) => {
+      console.warn('Could not open the recording controls', error);
+      notify('warn', say('msg.recordingFailed', { reason: problem(error) }));
+      // Nothing else on screen could end it.
+      return invoke('cancel_video_recording', { id });
+    });
+  }, [notify, openRecordingControls, problem, say, setBusyState]);
 
   const failRecording = useCallback(async (error: unknown) => {
+    if (errorMessage(error) !== CANCELED) console.warn('Recording failed', error);
     await restoreAfterCancel();
     setBusyState(null);
     setRecording(null);
-    const reason = errorMessage(error, '?');
-    if (reason !== CANCELED) notify('warn', say('msg.recordingFailed', { reason }));
-  }, [notify, restoreAfterCancel, say, setBusyState]);
+    if (errorMessage(error) !== CANCELED) notify('warn', say('msg.recordingFailed', { reason: problem(error) }));
+  }, [notify, problem, restoreAfterCancel, say, setBusyState]);
 
   const startAreaRecording = useCallback(async () => {
     if (busyRef.current) return;
@@ -1318,6 +1448,7 @@ export const useController = (language: Language) => {
   }, [beginRecording, failRecording, hideMainWindowForCapture, readWindowContext, setBusyState]);
 
   const recordDisplay = useCallback(async (monitorId: number) => {
+    if (busyRef.current) return;
     setPicker(null);
     setBusyState(`record-screen-${monitorId}`);
     try {
@@ -1342,19 +1473,32 @@ export const useController = (language: Language) => {
       listen<VideoRecordingFinished>('video-recording-finished', async (event) => {
         const context = recordingContext.current[event.payload.id];
         await finish(event.payload.id, () =>
-          processRecording(context?.mode || 'area', event.payload, context?.context || null, context?.startedAt));
+          track(() => processRecording(context?.mode || 'area', event.payload, context?.context || null, context?.startedAt)));
       }),
       listen<VideoRecordingProblem>('video-recording-cancelled', async (event) => {
         await finish(event.payload.id, () => void notify('info', say('msg.recordingCanceled')));
       }),
       listen<VideoRecordingProblem>('video-recording-error', async (event) => {
-        await finish(event.payload.id, () => void notify('warn', say('msg.recordingFailed', { reason: event.payload.message || '?' })));
+        console.warn('Recording failed', event.payload.message);
+        await finish(event.payload.id, () => void notify('warn', say('msg.recordingFailed', { reason: problem(event.payload.message) })));
+      }),
+      // The person may start a game during the delay.
+      listen('capture-delayed', () => {
+        mainWasInFront.current = false;
       }),
     ];
     return () => {
       subscriptions.forEach((subscription) => void subscription.then((unlisten) => unlisten()).catch(() => undefined));
     };
-  }, [notify, presentAfterCapture, processRecording, say, setBusyState]);
+  }, [notify, presentAfterCapture, problem, processRecording, say, setBusyState, track]);
+
+  /** Incremented when the display picker opens or closes, to ignore previews that come too late. */
+  const pickerAttempt = useRef(0);
+  const closePicker = useCallback(() => {
+    pickerAttempt.current += 1;
+    setPicker(null);
+    if (busyRef.current === 'displays') setBusyState(null);
+  }, [setBusyState]);
 
   /**
    * Captures or records a whole display. From a shortcut, the display under the pointer is used directly.
@@ -1377,10 +1521,12 @@ export const useController = (language: Language) => {
       }
       return;
     }
+    const attempt = (pickerAttempt.current += 1);
     setBusyState('displays');
     setPicker({ loading: true, purpose: kind, previews: [] });
     try {
       const previews = await withTimeout(invoke<MonitorPreview[]>('capture_monitor_previews', { maxWidth: 320 }), 10_000, say('msg.displaysFailed'));
+      if (pickerAttempt.current !== attempt) return;
       setBusyState(null);
       if (previews.length === 1) {
         setPicker(null);
@@ -1389,17 +1535,19 @@ export const useController = (language: Language) => {
       }
       setPicker({ loading: false, purpose: kind, previews });
     } catch (error) {
+      if (pickerAttempt.current !== attempt) return;
       setBusyState(null);
-      setPicker({ loading: false, purpose: kind, previews: [], error: errorMessage(error, say('msg.displaysFailed')) });
+      setPicker({ loading: false, purpose: kind, previews: [], error: problem(error, say('msg.displaysFailed')) });
     }
-    if (source === 'tray') await showMainWindow();
-  }, [captureDisplay, failCapture, recordDisplay, say, setBusyState, showMainWindow]);
+    if (source === 'tray') await showMainWindow(true);
+  }, [captureDisplay, failCapture, problem, recordDisplay, say, setBusyState, showMainWindow]);
 
   const pickDisplay = useCallback((preview: MonitorPreview) => {
-    const kind = picker?.purpose ?? 'image';
-    if (kind === 'video') void recordDisplay(preview.monitor.id);
+    // The dialog can still be clicked while it closes.
+    if (!picker) return;
+    if (picker.purpose === 'video') void recordDisplay(preview.monitor.id);
     else void captureDisplay(preview.monitor.id);
-  }, [captureDisplay, picker?.purpose, recordDisplay]);
+  }, [captureDisplay, picker, recordDisplay]);
 
   // --- Shortcuts ---
   const shortcutOps = useRef<Promise<void>>(Promise.resolve());
@@ -1412,17 +1560,22 @@ export const useController = (language: Language) => {
     shortcutOps.current = shortcutOps.current.then(async () => {
       await unregisterAll().catch(() => undefined);
       if (!alive || recordingShortcut || !settings.setupDone) return;
-      const bindings: Array<[string, () => void]> = [
-        [settings.areaShortcut, () => void startAreaCapture()],
-        [settings.fullscreenShortcut, () => void startScreen('image', 'shortcut')],
-        [settings.videoAreaShortcut, () => void startAreaRecording()],
-        [settings.videoFullscreenShortcut, () => void startScreen('video', 'shortcut')],
+      const bindings: Array<[ShortcutField, string, () => void]> = [
+        ['areaShortcut', settings.areaShortcut, () => void startAreaCapture()],
+        ['fullscreenShortcut', settings.fullscreenShortcut, () => void startScreen('image', 'shortcut')],
+        ['videoAreaShortcut', settings.videoAreaShortcut, () => void startAreaRecording()],
+        ['videoFullscreenShortcut', settings.videoFullscreenShortcut, () => void startScreen('video', 'shortcut')],
       ];
-      for (const [shortcut, action] of bindings) {
+      const refused: ShortcutField[] = [];
+      for (const [field, shortcut, action] of bindings) {
         await register(normalizedShortcut(shortcut), (event) => {
           if (event.state === 'Pressed') action();
-        }).catch(() => notify('warn', say('msg.shortcutFailed', { shortcut })));
+        }).catch(() => {
+          refused.push(field);
+          notify('warn', say('msg.shortcutFailed', { shortcut }));
+        });
       }
+      if (alive) setRefusedShortcuts(refused);
     });
     return () => {
       alive = false;
@@ -1444,6 +1597,14 @@ export const useController = (language: Language) => {
     return () => void subscription.then((unlisten) => unlisten()).catch(() => undefined);
   }, [startAreaCapture, startAreaRecording, startScreen]);
 
+  /** Whether another action already has `shortcut`. A message then says which one. */
+  const shortcutTaken = useCallback((field: ShortcutField, shortcut: string): boolean => {
+    const taken = SHORTCUT_FIELDS.find((other) =>
+      other !== field && normalizedShortcut(settingsRef.current[other]).toLowerCase() === shortcut.toLowerCase());
+    if (taken) notify('warn', say('msg.shortcutTaken', { shortcut, action: say(SHORTCUT_LABELS[taken]) }));
+    return taken !== undefined;
+  }, [notify, say]);
+
   // Shortcut recording. Key presses are intercepted in the capture phase so nothing else handles them.
   useEffect(() => {
     if (!recordingShortcut) return undefined;
@@ -1459,12 +1620,7 @@ export const useController = (language: Language) => {
         if (!['Alt', 'Control', 'Shift', 'Meta'].includes(event.key)) notify('info', say('msg.shortcutModifier'));
         return;
       }
-      const taken = SHORTCUT_FIELDS.find((field) =>
-        field !== recordingShortcut && normalizedShortcut(settingsRef.current[field]).toLowerCase() === next.toLowerCase());
-      if (taken) {
-        notify('warn', say('msg.shortcutTaken', { shortcut: next, action: say(SHORTCUT_LABELS[taken]) }));
-        return;
-      }
+      if (shortcutTaken(recordingShortcut, next)) return;
       updateSettings({ [recordingShortcut]: next });
       notify('ok', say('msg.shortcutSet', { action: say(SHORTCUT_LABELS[recordingShortcut]), shortcut: next }));
       setRecordingShortcut(null);
@@ -1477,11 +1633,12 @@ export const useController = (language: Language) => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('blur', onBlur);
     };
-  }, [notify, recordingShortcut, say, updateSettings]);
+  }, [notify, recordingShortcut, say, shortcutTaken, updateSettings]);
 
   const resetShortcut = useCallback((field: ShortcutField) => {
-    updateSettings({ [field]: SHORTCUT_DEFAULTS[field] });
-  }, [updateSettings]);
+    const shortcut = SHORTCUT_DEFAULTS[field];
+    if (!shortcutTaken(field, normalizedShortcut(shortcut))) updateSettings({ [field]: shortcut });
+  }, [shortcutTaken, updateSettings]);
 
   // --- Actions on a capture ---
   const copyItem = useCallback(async (item: LibraryItem) => {
@@ -1496,7 +1653,7 @@ export const useController = (language: Language) => {
         await invoke('copy_file_to_clipboard', { path: item.filePath });
         notify('ok', say('msg.videoCopied'));
       } catch (error) {
-        notify('warn', say('msg.error', { reason: errorMessage(error, '?') }));
+        notify('warn', say('msg.error', { reason: problem(error) }));
       }
       return;
     }
@@ -1505,10 +1662,10 @@ export const useController = (language: Language) => {
       if (current?.item.id === item.id && current.pngBase64) await invoke('copy_png_to_clipboard', { pngBase64: current.pngBase64 });
       else await invoke('library_copy_image', { id: item.id });
       notify('ok', say('msg.copied'));
-    } catch {
-      notify('warn', say('msg.noFile'));
+    } catch (error) {
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, say]);
+  }, [notify, problem, say]);
 
   const openEditor = useCallback(async (item: LibraryItem) => {
     if (isVideo(item)) {
@@ -1522,10 +1679,10 @@ export const useController = (language: Language) => {
     try {
       // Load the full image rather than the thumbnail, since saving can overwrite the capture file.
       setEditing({ item, imageBase64: await pngFor(item) });
-    } catch {
-      notify('warn', say('msg.noFile'));
+    } catch (error) {
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, pngFor, say]);
+  }, [notify, pngFor, problem, say]);
 
   const saveEdited = useCallback(async ({ pngBase64, replace }: AnnotationSavePayload) => {
     if (!editing) return;
@@ -1535,16 +1692,19 @@ export const useController = (language: Language) => {
     const fresh: CaptureMeta = {
       ...base,
       edited: true,
+      // It is saved as a PNG, even when the original had been compressed into a JPEG.
+      mimeType: 'image/png',
+      sourceName: base.sourceName?.replace(/\.[a-z0-9]+$/i, '.png'),
+      compressed: undefined,
       ocrText: undefined,
       ocrState: undefined,
       ...CLEARED_UPLOAD_LINKS,
     };
     const meta: CaptureMeta = replace
       ? fresh
-      : { ...fresh, id: captureId(now), capturedAt: now.toISOString(), sourceName: captureFileName(now, base) };
-    setEditing(null);
-    await ingestImage(pngBase64, meta, { replace });
-  }, [editing, ingestImage]);
+      : { ...fresh, id: captureId(now), capturedAt: now.toISOString(), sourceName: captureFileName(now, fresh) };
+    await track(() => ingestImage(pngBase64, meta, { replace, onSaved: () => setEditing(null) }));
+  }, [editing, ingestImage, track]);
 
   const saveItemAs = useCallback(async (item: LibraryItem) => {
     const suggestedFilename = captureSourceName(item);
@@ -1556,25 +1716,25 @@ export const useController = (language: Language) => {
         sourcePath: fromFile ? item.filePath : null,
       });
       if (saved) notify('ok', say('msg.savedTo', { path: saved.filePath }));
-    } catch {
-      notify('warn', say('msg.noFile'));
+    } catch (error) {
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, pngFor, say]);
+  }, [notify, pngFor, problem, say]);
 
   const revealItem = useCallback((item: LibraryItem) => {
     if (!item.filePath) return;
     invoke('reveal_in_folder', { path: item.filePath }).catch((error) =>
-      notify('warn', say('msg.openFailed', { reason: errorMessage(error, '?') })));
-  }, [notify, say]);
+      notify('warn', say('msg.openFailed', { reason: problem(error) })));
+  }, [notify, problem, say]);
 
   const openOnline = useCallback((item: CaptureMeta) => {
     const url = onlineUrl(item);
-    if (url) void openUrl(url).catch((error) => notify('warn', say('msg.openFailed', { reason: errorMessage(error, '?') })));
-  }, [notify, say]);
+    if (url) void openUrl(url).catch((error) => notify('warn', say('msg.openFailed', { reason: problem(error) })));
+  }, [notify, problem, say]);
 
   const openLink = useCallback((url: string) => {
-    void openUrl(url).catch((error) => notify('warn', say('msg.openFailed', { reason: errorMessage(error, '?') })));
-  }, [notify, say]);
+    void openUrl(url).catch((error) => notify('warn', say('msg.openFailed', { reason: problem(error) })));
+  }, [notify, problem, say]);
 
   const exportGif = useCallback(async (item: LibraryItem) => {
     if (!isVideo(item) || !item.filePath) return;
@@ -1582,30 +1742,43 @@ export const useController = (language: Language) => {
       notify('info', say('msg.gifTooLong'));
       return;
     }
-    const slot = notify('busy', say('action.exportGif'));
+    const slot = notify('busy', say('msg.gifExporting'));
     try {
-      const result = await invoke<{ filePath: string }>('export_video_gif', { sourcePath: item.filePath, durationMs: item.durationMs || 0 });
-      await invoke('reveal_in_folder', { path: result.filePath }).catch(() => undefined);
+      const result = await track(() =>
+        invoke<{ filePath: string }>('export_video_gif', { sourcePath: item.filePath, durationMs: item.durationMs || 0 }));
       notify('ok', say('msg.gifExported'), slot);
+      void invoke('reveal_in_folder', { path: result.filePath }).catch(() => undefined);
     } catch (error) {
-      notify('warn', say('msg.gifFailed', { reason: errorMessage(error, '?') }), slot);
+      notify('warn', say('msg.gifFailed', { reason: problem(error) }), slot);
     }
-  }, [notify, say]);
+  }, [notify, problem, say, track]);
 
   const deleteItem = useCallback(async (item: LibraryItem) => {
     try {
-      await invoke('library_delete_entry', { id: item.id, deleteFile: true });
+      const known = libraryRef.current.some((other) => other.id === item.id);
+      if (known) await invoke('library_delete_entry', { id: item.id, deleteFile: true });
+      // A recording that could not be saved to the library has no entry there, even once it was sent.
+      if (item.filePath) {
+        await invoke('delete_capture_file', { path: item.filePath }).catch((error) => {
+          if (!known) throw error;
+        });
+      }
       setLibrary((current) => current.filter((other) => other.id !== item.id));
       setLatest((current) => (current?.item.id === item.id ? null : current));
+      // It must not be sent any more either.
+      setPending((current) => current.filter((entry) => entry.id !== item.id));
+      void invoke('delete_pending_capture', { id: item.id }).catch(() => undefined);
       notify('info', say('msg.deleted'));
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, '?') }));
+      notify('warn', say('msg.error', { reason: problem(error) }));
     }
-  }, [notify, say]);
+  }, [notify, problem, say]);
 
   const copyText = useCallback((text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => notify('ok', say('msg.textCopied'))).catch(() => undefined);
-  }, [notify, say]);
+    void navigator.clipboard.writeText(text)
+      .then(() => notify('ok', say('msg.textCopied')))
+      .catch((error) => notify('warn', say('msg.error', { reason: problem(error) })));
+  }, [notify, problem, say]);
 
   // --- Compression ---
   useEffect(() => {
@@ -1630,7 +1803,7 @@ export const useController = (language: Language) => {
     if (video) setCompressing((current) => ({ ...current, [item.id]: 0 }));
     try {
       return await invoke<CompressResult>('library_compress', {
-        request: { id: item.id, level, maxDimension, durationMs: item.durationMs ?? null },
+        request: { id: item.id, level, maxDimension, durationMs: item.durationMs ?? null, silent: item.hasAudio === false },
       });
     } finally {
       if (video) setCompressing((current) => withoutKey(current, item.id));
@@ -1682,8 +1855,8 @@ export const useController = (language: Language) => {
       compressed: options.patch ? base.compressed : true,
       compressedFrom: asCopy ? item.id : base.compressedFrom,
       ...options.patch,
-      // A copy is a new file that has not been uploaded anywhere.
-      ...(asCopy ? CLEARED_UPLOAD_LINKS : {}),
+      // A copy or an edited video is not what was uploaded.
+      ...(asCopy || options.patch?.edited ? CLEARED_UPLOAD_LINKS : {}),
     };
     try {
       const record = await invoke<LibraryRecord>('library_compress_commit', {
@@ -1709,10 +1882,10 @@ export const useController = (language: Language) => {
       }));
       return next;
     } catch (error) {
-      notify('warn', say('msg.error', { reason: errorMessage(error, '?') }));
+      notify('warn', say('msg.error', { reason: problem(error) }));
       return null;
     }
-  }, [notify, say, upsertItem]);
+  }, [notify, problem, say, upsertItem]);
 
   // --- Derived state ---
   const captureBusy = busy === 'area' || busy === 'displays' || !!busy?.startsWith('screen-') || !!busy?.startsWith('record-') || !!recording;
@@ -1729,12 +1902,17 @@ export const useController = (language: Language) => {
     libraryLoaded,
     latest: shown,
     captureCount,
+    pending,
+    uploading,
+    /** Uploads that wait for the person, without those being sent. */
     queue,
-    transferring: uploading.length > 0 || Object.keys(compressing).length > 0,
+    transferring: jobs > 0 || uploading.length > 0 || Object.keys(compressing).length > 0,
     busy,
+    linking,
+    importing,
     captureBusy,
     picker,
-    closePicker: () => setPicker(null),
+    closePicker,
     pickDisplay,
     toasts,
     dismissToast,
@@ -1748,6 +1926,7 @@ export const useController = (language: Language) => {
     recordingShortcut,
     setRecordingShortcut,
     resetShortcut,
+    refusedShortcuts,
     indexing,
     reading,
     device,
@@ -1787,10 +1966,10 @@ export const useController = (language: Language) => {
     openLibraryFolder,
     importDendro,
     // Services
+    cancelLinking,
     linkGoogleDrive,
     unlinkGoogleDrive,
     pairDiscord,
-    cancelDiscordPairing,
     unpairDiscord,
     pairDendro,
     unpairDendro,

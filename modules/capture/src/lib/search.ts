@@ -1,7 +1,8 @@
 // Library search. A query is split into words (double quotes keep a phrase together). A capture matches
 // when every word is found in its recognized text, app name, window title or file name, or matches its
-// date or media kind ("today", "hier", "november", "2026", "16/11", "video"). Matching ignores case and
-// accents. When nothing matches exactly, a second pass accepts words that are one edit away.
+// date or media kind ("today", "hier", "november", "2026", "16/11", "video"). Matching ignores case,
+// accents and the kind of apostrophe. When nothing matches exactly, a second pass accepts words that
+// are one edit away.
 import type { LibraryItem } from './types';
 
 type MatchField = 'text' | 'app' | 'window';
@@ -15,11 +16,12 @@ export interface SearchHit {
 
 export type KindFilter = 'all' | 'image' | 'video' | 'text';
 
-/** Lowercases a string and strips its diacritics. */
+/** Lowercases a string, strips its diacritics and straightens its apostrophes. */
 const fold = (value: string): string =>
   value
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u2019/g, "'")
     .toLowerCase();
 
 /** Folded search fields of one capture, cached by capture id. */
@@ -99,7 +101,12 @@ const DAY = 86_400_000;
 const meaning = (token: string): ((item: LibraryItem, date: Date) => boolean) | null => {
   const today = startOfDay(new Date());
   if (token === 'today' || token === 'aujourdhui' || token === "aujourd'hui") return (_, d) => startOfDay(d) === today;
-  if (token === 'yesterday' || token === 'hier') return (_, d) => startOfDay(d) === today - DAY;
+  if (token === 'yesterday' || token === 'hier') {
+    // On the calendar, since a day has 23 or 25 hours when the clocks change.
+    const now = new Date();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+    return (_, d) => startOfDay(d) === yesterday;
+  }
   if (token === 'week' || token === 'semaine') return (_, d) => d.getTime() >= today - 6 * DAY;
   if (token === 'month' || token === 'mois') return (_, d) => d.getTime() >= today - 30 * DAY;
   if (token === 'video' || token === 'videos' || token === 'recording' || token === 'enregistrement')
@@ -168,12 +175,16 @@ const passesKind = (item: LibraryItem, kind: KindFilter): boolean =>
 /** Scores the items that match every token. `fuzzy` also accepts words one edit away from a token. */
 const matchItems = (items: LibraryItem[], tokens: string[], kind: KindFilter, fuzzy: boolean): SearchHit[] => {
   const meanings = tokens.map(meaning);
+  const phrase = tokens.join(' ');
   const hits: SearchHit[] = [];
   for (const item of items) {
     if (!passesKind(item, kind)) continue;
     const entry = indexEntry(item);
     let score = 0;
     let snippet: SearchHit['snippet'];
+    // The words found side by side are shown together.
+    const together = tokens.length > 1 ? entry.ocr.indexOf(phrase) : -1;
+    if (together >= 0) snippet = { field: 'text', ...snippetAround(entry.ocrRaw, together, phrase.length) };
     let matched = true;
     for (let index = 0; index < tokens.length; index += 1) {
       const token = tokens[index];

@@ -131,10 +131,6 @@ img {
 
 /* --- Scrollbars --- */
 /* Thin thumb on a transparent track. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--text-rgb), 0.16) transparent;
-}
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -148,6 +144,9 @@ img {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(var(--text-rgb), 0.3);
   background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* --- Monospace text --- */
@@ -166,7 +165,7 @@ code {
 }
 
 /* --- Language switch --- */
-/* Transition played when the language changes (lib/i18n.tsx). A static copy of
+/* Transition played when the language changes (lib/languageSweep.ts). A static copy of
    the previous page is clipped away from the top while the scan line moves
    down over the page in the new language. */
 .dc-langscan-ghost {

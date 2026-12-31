@@ -20,6 +20,8 @@ export const CubeStage = ({ form, flash, className }: CubeStageProps) => {
   const fieldRef = useRef<CubeField | null>(null);
   const shownForm = useRef<FormName | null>(null);
   const [failed, setFailed] = useState(false);
+  // A disposed canvas cannot be drawn on again, so each scene has its own.
+  const [scene, setScene] = useState(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -33,6 +35,9 @@ export const CubeStage = ({ form, flash, className }: CubeStageProps) => {
     }
     field.setZoom(0.84);
     fieldRef.current = field;
+    // The graphics driver was updated or restarted.
+    const onRestored = () => setScene((value) => value + 1);
+    canvas.addEventListener('webglcontextrestored', onRestored);
     const onMove = (event: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
       if (box.width === 0) return;
@@ -46,13 +51,14 @@ export const CubeStage = ({ form, flash, className }: CubeStageProps) => {
       document.documentElement.addEventListener('pointerleave', onLeave);
     }
     return () => {
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       field.dispose();
       fieldRef.current = null;
       shownForm.current = null;
     };
-  }, []);
+  }, [scene]);
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -65,7 +71,7 @@ export const CubeStage = ({ form, flash, className }: CubeStageProps) => {
       quat: form === 'mascot' ? MASCOT_VIEW : VIEW,
       duration: prefersReducedMotion() ? 0 : first ? 1500 : 1250,
     });
-  }, [form, failed]);
+  }, [form, failed, scene]);
 
   useEffect(() => {
     if (flash) fieldRef.current?.flash();
@@ -73,36 +79,30 @@ export const CubeStage = ({ form, flash, className }: CubeStageProps) => {
 
   return (
     <div className={cx('dc-cubes', className)} aria-hidden="true">
-      {failed ? <IconCube className="dc-cubes__still" size={120} /> : <canvas ref={canvasRef} />}
+      {failed ? <IconCube className="dc-cubes__still" size={120} /> : <canvas key={scene} ref={canvasRef} />}
     </div>
   );
 };
 
 interface IntroProps {
-  /** `full` on the first run, `short` on later launches. */
-  pace: 'full' | 'short';
   /** Called when the app UI can start its entrance, shortly before the intro overlay leaves. */
   onReveal: () => void;
   onDone: () => void;
 }
 
-const PACE = {
-  full: { open: 460, hold: 380, scan: 300, collapse: 1150, rest: 260 },
-  short: { open: 340, hold: 180, scan: 200, collapse: 820, rest: 120 },
-};
+const TIMING = { open: 340, hold: 180, scan: 200, collapse: 820, rest: 120 };
 
 /**
  * Startup animation. A line expands to reveal the app name, a scan line converts the name into
  * cubes, and the cubes collapse into a single cube before the UI is revealed. Any pointer press or
  * non-modifier key skips it.
  */
-export const Intro = ({ pace, onReveal, onDone }: IntroProps) => {
+export const Intro = ({ onReveal, onDone }: IntroProps) => {
   const nameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<'wait' | 'open' | 'cubes' | 'leaving'>('wait');
 
   useEffect(() => {
-    const timing = PACE[pace];
     const timers: number[] = [];
     let raf = 0;
     let field: CubeField | null = null;
@@ -145,7 +145,7 @@ export const Intro = ({ pace, onReveal, onDone }: IntroProps) => {
 
       const start = performance.now();
       const scan = (now: number) => {
-        const t = Math.min(1, (now - start) / timing.scan);
+        const t = Math.min(1, (now - start) / TIMING.scan);
         const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
         const y = box.top - 6 + e * (box.height + 12);
         field?.setScan(worldY(y), band);
@@ -161,15 +161,15 @@ export const Intro = ({ pace, onReveal, onDone }: IntroProps) => {
         // is scaled down.
         const k = 0.6;
         const cube = formVoxels('cube').map((v) => ({ ...v, x: v.x * k, y: v.y * k, z: v.z * k, s: v.s * k }));
-        field?.morph(cube, { duration: timing.collapse, quat: VIEW, onDone: () => later(timing.rest, finish) });
-        later(timing.collapse * 0.62, reveal);
+        field?.morph(cube, { duration: TIMING.collapse, quat: VIEW, onDone: () => later(TIMING.rest, finish) });
+        later(TIMING.collapse * 0.62, reveal);
       };
       raf = requestAnimationFrame(scan);
     };
 
     const begin = () => {
       setPhase('open');
-      later(timing.open + timing.hold, toCubes);
+      later(TIMING.open + TIMING.hold, toCubes);
     };
     // The name is sampled into voxels from the rendered text, so wait (up to 900 ms) for the
     // Archivo font to avoid sampling a fallback font.
@@ -199,7 +199,7 @@ export const Intro = ({ pace, onReveal, onDone }: IntroProps) => {
   }, []);
 
   return (
-    <div className={cx('dc-intro', `is-${phase}`, `dc-intro--${pace}`)} aria-hidden="true">
+    <div className={cx('dc-intro', `is-${phase}`)} aria-hidden="true">
       <div className="dc-intro__mark">
         <div className="dc-intro__name" ref={nameRef}>
           Dendro

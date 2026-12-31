@@ -203,9 +203,9 @@ export const unixSeconds = (iso: string): number | undefined => {
   return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : undefined;
 };
 
-/** Formats a duration as `m:ss`, or as `Ns` under a minute. */
+/** Formats a duration as `m:ss`, or as `Ns` under a minute. Rounded down, like the player. */
 export const durationLabel = (durationMs?: number): string => {
-  const totalSeconds = Math.max(0, Math.round((durationMs || 0) / 1000));
+  const totalSeconds = Math.max(0, Math.floor((durationMs || 0) / 1000));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return minutes > 0 ? `${minutes}:${pad(seconds)}` : `${seconds}s`;
@@ -275,10 +275,11 @@ export const captureName = (capture: Pick<CaptureMeta, 'appName' | 'windowTitle'
   return title || app || fallback;
 };
 
-/** Shortens a long folder path to its last two segments for display. */
+/** Shortens a long folder path for display to its last two segments, or to the last one when that is still too long. */
 export const shortPath = (path: string, max = 36): string => {
   if (path.length <= max) return path;
   const parts = path.split(/[\\/]/).filter(Boolean);
-  const tail = parts.slice(-2).join('\\');
-  return parts.length > 2 ? `...\\${tail}` : path;
+  if (parts.length <= 2) return path;
+  const two = `...\\${parts.slice(-2).join('\\')}`;
+  return two.length <= max ? two : `...\\${parts[parts.length - 1]}`;
 };
