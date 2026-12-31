@@ -100,6 +100,7 @@ const programs = {
   },
   windows: { title: 'DENDRO FENÊTRES', crate: 'dendro-windows', pages: ['modules/windows/src', 'shared'], files: common },
   components: { title: 'DENDRO COMPOSANTS', crate: 'dendro-components', pages: ['modules/components/src', 'shared'], files: common },
+  devices: { title: 'DENDRO PÉRIPHÉRIQUES', crate: 'dendro-devices', pages: ['modules/devices/src', 'shared'], files: common },
 };
 
 const licenceTexts = (folder, name, terms) => {

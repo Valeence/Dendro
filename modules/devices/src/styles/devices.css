@@ -1,0 +1,613 @@
+/* The devices on the left, and the settings of the chosen one on the right. */
+
+/* --- Pictures --- */
+/* The devices are black: a soft light behind them brings their shape out. */
+.dv-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 42%, #8d8a83, #4a4843 78%);
+}
+.dv-picture img,
+.dv-picture svg {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+.dv-picture--medium {
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+}
+.dv-picture--large {
+  width: 100%;
+  height: 208px;
+  border-radius: 16px;
+}
+.dv-picture--large img,
+.dv-picture--large svg {
+  width: 176px;
+  height: 176px;
+}
+
+/* --- Left column --- */
+.dv-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 0 8px 12px;
+  overflow: auto;
+}
+.dv-list .dv-link,
+.dv-head__text p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dv-keyboard > svg {
+  flex: none;
+  color: var(--text-2);
+}
+.dv-hint {
+  padding: 0 12px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.dv-side-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dv-battery {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.dv-battery > i {
+  position: relative;
+  width: 22px;
+  height: 11px;
+  padding: 2px;
+  border-radius: 3.5px;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.dv-battery > i::after {
+  position: absolute;
+  top: 3.5px;
+  right: -2.5px;
+  width: 1.5px;
+  height: 4px;
+  border-radius: 0 1px 1px 0;
+  background: var(--text-3);
+  content: "";
+}
+.dv-battery > i > i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--text-2);
+}
+.dv-battery.is-low {
+  color: var(--danger);
+}
+.dv-battery.is-low > i > i {
+  background: var(--danger);
+}
+
+/* --- Page of a device --- */
+.dv-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 32px 40px 20px;
+}
+.dv-head__text {
+  flex: 1;
+  min-width: 0;
+}
+.dv-head__text h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dv-head__text p {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dv-notice {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin: 0 40px 16px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: rgba(var(--text-rgb), 0.07);
+}
+.dv-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+.dv-notice strong {
+  font-weight: 600;
+}
+.dv-notice p {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dv-scroll {
+  padding: 0 40px 24px;
+}
+.dv-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dv-scroll > .dv-fields > * {
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dv-scroll > .dv-fields > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.dv-scroll > .dv-fields > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+.dv-scroll > .dv-fields > :nth-child(n + 4) {
+  animation-delay: 0.12s;
+}
+.dv-fields:disabled :is(.dc-segmented, .dc-chips) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.dv-fields .dm-row__text {
+  max-width: 420px;
+}
+.dv-fields > .dm-row:first-child {
+  border-top: 0;
+}
+.dm-page .dv-group {
+  padding: 26px 0 8px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.dv-lead {
+  max-width: 38em;
+  padding-bottom: 12px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 21px;
+}
+.dv-note {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* --- Settings --- */
+.dv-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 58px;
+  padding: 10px 0;
+}
+.dv-pair p {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+.dv-level {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  width: 300px;
+}
+.dv-level input {
+  flex: 1;
+  min-width: 0;
+}
+.dv-level output {
+  min-width: 58px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.dv-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The slider starts where the others do, with its button after it. */
+.dv-volume .dv-level {
+  width: 262px;
+}
+.dv-mix {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.dv-mix > i {
+  position: relative;
+  width: 140px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.dv-mix > i > i {
+  position: absolute;
+  top: -3.5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.dv-select {
+  flex: none;
+  width: 230px;
+  height: 36px;
+  padding: 0 34px 0 12px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(var(--text-rgb), 0.08)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a6a29a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+.dv-select :is(option, optgroup) {
+  color: var(--text);
+  background: var(--bg-3);
+}
+.dv-select:disabled {
+  opacity: 0.45;
+}
+
+/* Sensitivity */
+.dv-sensitivity {
+  display: grid;
+  gap: 18px;
+  padding: 6px 0 22px;
+}
+.dv-dpi__value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-2);
+}
+.dv-dpi__value small {
+  margin-left: auto;
+  font-size: 14px;
+}
+.dv-dpi .dc-slider {
+  width: 100%;
+}
+.dv-number {
+  width: auto;
+  min-width: 2em;
+  field-sizing: content;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: 40px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 46px;
+  letter-spacing: -0.03em;
+  transition: background-color 0.2s var(--snap);
+}
+.dv-number:is(:hover, :focus):not(:disabled) {
+  background: rgba(var(--text-rgb), 0.07);
+}
+
+/* Memory of the mouse */
+.dv-banks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  padding: 0 40px 16px;
+}
+.dv-banks p {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+.dv-bank {
+  position: relative;
+  padding: 0 5px;
+}
+/* The profile the mouse uses. */
+.dv-bank.is-used::after {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+.dv-more {
+  width: 100%;
+  text-align: left;
+}
+.dv-more > span {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 0.2s linear;
+}
+.dv-more > svg {
+  flex: none;
+  color: var(--text-2);
+  transition: transform 0.45s var(--out);
+}
+.dv-more.is-open > span {
+  opacity: 0;
+}
+.dv-more.is-open > svg {
+  transform: rotate(180deg);
+}
+.dv-more:focus-visible {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.dv-stages {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  padding: 2px 0 18px;
+}
+.dv-stage {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(var(--text-rgb), 0.05);
+  text-align: left;
+  transition: background-color 0.25s var(--snap);
+}
+.dv-stage:hover {
+  background: rgba(var(--text-rgb), 0.09);
+}
+.dv-stage.is-on {
+  background: rgba(var(--text-rgb), 0.15);
+}
+.dv-stage strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+}
+.dv-stage small {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+.dv-stages ~ .dv-sensitivity .dv-number {
+  font-size: 30px;
+  line-height: 36px;
+}
+
+.dv-dialog__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+.dv-dialog__foot > :first-child {
+  flex: 1;
+  font-weight: 600;
+}
+.dv-dialog h2 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 25px;
+}
+.dv-dialog h2 + p {
+  margin-top: 8px;
+  color: var(--text-2);
+  line-height: 22px;
+}
+.dv-dialog .dc-field + .dc-field {
+  margin-top: 18px;
+}
+.dv-dialog .dv-select {
+  width: 100%;
+}
+
+/* Equalizer */
+.dv-bands {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  padding: 8px 0 18px;
+}
+.dv-band {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+  transition: background-color 0.25s var(--snap);
+}
+.dv-band.is-on {
+  color: var(--text);
+  background: rgba(var(--text-rgb), 0.08);
+}
+.dv-band small {
+  font-size: inherit;
+}
+.dv-band input {
+  width: 24px;
+  height: 176px;
+  margin: 0;
+  outline: none;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  direction: rtl;
+  writing-mode: vertical-lr;
+}
+/* Filled from the middle, which is the untouched sound: --gain goes from -1 to 1. */
+.dv-band input::-webkit-slider-runnable-track {
+  --end: calc(50% + var(--gain) * (50% - 8px));
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(
+    to top,
+    var(--line-2) min(50%, var(--end)),
+    var(--text) min(50%, var(--end)) max(50%, var(--end)),
+    var(--line-2) max(50%, var(--end))
+  );
+}
+.dv-band input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--text);
+  appearance: none;
+  transition: transform 0.25s var(--snap);
+}
+.dv-band input:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.dv-band input:focus-visible {
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.dv-band input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* --- Profile --- */
+.dv-profile {
+  padding: 36px 40px 24px;
+}
+.dv-profile > * {
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dv-profile > :nth-child(n + 2) {
+  animation-delay: 0.05s;
+}
+.dv-profile .dc-field {
+  max-width: 380px;
+}
+.dv-profile h2 {
+  margin: 32px 0 12px;
+}
+.dv-part {
+  justify-content: flex-start;
+  gap: 16px;
+  min-height: 84px;
+}
+.dv-part.is-empty {
+  opacity: 0.55;
+}
+.dv-profile .dv-away {
+  color: var(--text-3);
+}
+.dv-profile > .dv-lead {
+  max-width: none;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* --- Nothing plugged in --- */
+.dv-nothing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 80px 40px;
+  text-align: center;
+}
+.dv-nothing > :is(h1, p) {
+  animation: dc-rise 0.7s var(--out) backwards;
+}
+.dv-nothing .dm-lead {
+  text-wrap: balance;
+}
+.dv-models {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  width: 100%;
+  max-width: 1000px;
+  margin-top: 44px;
+}
+.dv-models li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  animation: dc-rise 0.8s var(--out) calc(0.1s + var(--i) * 0.06s) backwards;
+}
+.dv-models small {
+  margin-top: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.dv-models strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.dv-models p {
+  margin: 4px 0 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* --- Messages --- */
+.dc-blank p {
+  text-wrap: balance;
+}
+/* Above the buttons of the page, which a message often asks to press again. */
+body:has(.dm-foot) .dc-toasts {
+  bottom: 92px;
+}

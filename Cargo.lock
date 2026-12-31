@@ -963,6 +963,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dendro-devices"
+version = "1.0.0"
+dependencies = [
+ "dendro-link",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "dendro-link"
 version = "1.0.0"
 dependencies = [

@@ -306,6 +306,7 @@ mod tests {
                 "components",
                 include_str!("../../modules/components/module.json"),
             ),
+            ("devices", include_str!("../../modules/devices/module.json")),
         ] {
             let manifest: Manifest = serde_json::from_str(text).unwrap();
             assert_eq!(manifest.id, id);

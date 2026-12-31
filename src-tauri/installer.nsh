@@ -25,6 +25,7 @@
       !insertmacro REMOVE_MODULE_DATA windows
       !insertmacro REMOVE_MODULE_DATA pc
       !insertmacro REMOVE_MODULE_DATA components
+      !insertmacro REMOVE_MODULE_DATA devices
     ${EndIf}
     RMDir "$LOCALAPPDATA\${BUNDLEID}"
   ${EndIf}

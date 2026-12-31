@@ -1,0 +1,17 @@
+{
+  "id": "devices",
+  "version": "1.0.0",
+  "protocol": 1,
+  "exe": "DendroDevices.exe",
+  "fr": {
+    "title": "Périphériques",
+    "tag": "Souris et casque, sans leur logiciel",
+    "body": "Règle la souris Logitech PRO X3 SUPERSTRIKE et le casque ASTRO A50 X sans ouvrir G HUB : DPI, clics, mémoire de la souris, égaliseur et volumes."
+  },
+  "en": {
+    "title": "Devices",
+    "tag": "Mouse and headset, without their software",
+    "body": "Set up the Logitech PRO X3 SUPERSTRIKE mouse and the ASTRO A50 X headset without opening G HUB: DPI, clicks, onboard memory, equaliser and volumes."
+  },
+  "tray": []
+}
