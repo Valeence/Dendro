@@ -13,9 +13,9 @@ import { Progress } from './Progress';
 interface ModulesProps {
   state: Store;
   language: Language;
-  /** The module whose details are shown. */
+  /** The module whose details are shown, if any. */
   selected: ModuleEntry | undefined;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onOpen: (route: string) => void;
 }
 
@@ -39,7 +39,6 @@ export const Modules = ({ state, language, selected, onSelect, onOpen }: Modules
               index={index}
               language={language}
               open={entry === selected}
-              only={modules.length === 1}
               onSelect={onSelect}
               onOpen={onOpen}
             />
@@ -77,44 +76,36 @@ interface ModuleProps {
   index: number;
   language: Language;
   open: boolean;
-  /** Alone in the list, a module stays open. */
-  only: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onOpen: (route: string) => void;
 }
 
-const Module = ({ entry, index, language, open, only, onSelect, onOpen }: ModuleProps) => {
+const Module = ({ entry, index, language, open, onSelect, onOpen }: ModuleProps) => {
   const t = texts[language];
   const { title, tag, body } = entry[language];
   const details = `module-${entry.id}`;
-  const head = (
-    <>
-      <span className="hub-row__name">
-        <strong>{title}</strong>
-        <small>{tag}</small>
-      </span>
-      <span className={cx('hub-row__state', !entry.step && entry.problem && 'hub-problem')}>
-        {entry.step && <BusyCube />}
-        {summary(entry, t, language)}
-        {!only && <IconChevronDown size={14} />}
-      </span>
-    </>
-  );
   return (
     <li className={cx('hub-row', open && 'is-open')} style={{ '--i': index } as React.CSSProperties}>
-      {only ? (
-        <div className="hub-row__head">{head}</div>
-      ) : (
+      <div className="hub-row__line">
         <button
           type="button"
           className="hub-row__head"
           aria-expanded={open}
           aria-controls={details}
-          onClick={() => onSelect(entry.id)}
+          onClick={() => onSelect(open ? null : entry.id)}
         >
-          {head}
+          <span className="hub-row__name">
+            <strong>{title}</strong>
+            <small>{tag}</small>
+          </span>
+          <span className={cx('hub-row__state', !entry.step && entry.problem && 'hub-problem')}>
+            {entry.step && <BusyCube />}
+            {summary(entry, t, language)}
+            <IconChevronDown size={14} />
+          </span>
         </button>
-      )}
+        <MainAction entry={entry} title={title} t={t} onSelect={onSelect} onOpen={onOpen} />
+      </div>
       <div className="hub-fold" id={details}>
         <div>
           <div className="hub-row__details">
@@ -140,13 +131,45 @@ interface ActionsProps {
   onOpen: (route: string) => void;
 }
 
+/** The button at the end of the row: what the module needs first. */
+const MainAction = ({ entry, title, t, onSelect, onOpen }: ActionsProps & Pick<ModuleProps, 'onSelect'>) => {
+  const { id, installed, problem } = entry;
+  // The module can still be used while its update is downloading.
+  const locked = entry.step === 'install' || entry.step === 'remove';
+  const [label, run] =
+    problem === 'newer'
+      ? [t.modules.updateDendro, () => onOpen('updates')]
+      : !installed
+        ? [
+            problem ? t.retry : t.modules.install,
+            () => {
+              // The details say what goes wrong, if anything does.
+              onSelect(id);
+              store.install(id);
+            },
+          ]
+        : problem === 'stopped'
+          ? [t.restart, () => store.restart(id)]
+          : [t.modules.open, () => onOpen(id)];
+  return (
+    // The hover effect copies the label, so another label needs another button.
+    <Button
+      key={label}
+      aria-label={`${label} · ${title}`}
+      disabled={locked || (!installed && entry.step !== null)}
+      onClick={run}
+    >
+      {label}
+    </Button>
+  );
+};
+
 const Actions = ({ entry, title, t, onOpen }: ActionsProps) => {
   const [confirming, setConfirming] = useState(false);
   const root = useRef<HTMLDivElement | null>(null);
   const { id, installed, problem } = entry;
-  const outdated = isOutdated(entry);
-  // The module can still be used while its update is downloading.
-  const locked = entry.step === 'install' || entry.step === 'remove';
+  const newer = problem === 'newer';
+  const outdated = isOutdated(entry) && !newer;
 
   const keep = () => {
     flushSync(() => setConfirming(false));
@@ -186,34 +209,18 @@ const Actions = ({ entry, title, t, onOpen }: ActionsProps) => {
     );
   }
 
-  const install = () => store.install(id);
-  const show = () => onOpen(id);
-  const [label, run] =
-    problem === 'newer'
-      ? [t.modules.updateDendro, () => onOpen('updates')]
-      : !installed
-        ? [problem ? t.retry : t.modules.install, install]
-        : problem === 'stopped'
-          ? [t.restart, () => store.restart(id)]
-          : [t.modules.open, show];
+  if (!installed) return null;
   return (
     <div className="hub-actions" ref={root} tabIndex={-1}>
-      {/* The hover effect copies the label, so another label needs another button. */}
-      <Button key={label} variant="primary" disabled={locked || (!installed && entry.step !== null)} onClick={run}>
-        {label}
-      </Button>
-      {problem === 'newer'
-        ? installed && <Button onClick={show}>{t.modules.open}</Button>
-        : outdated && (
-            <Button disabled={entry.step !== null} onClick={install}>
-              {t.modules.update}
-            </Button>
-          )}
-      {installed && (
-        <TextButton disabled={entry.step !== null} onClick={() => setConfirming(true)}>
-          {t.modules.remove}
-        </TextButton>
+      {newer && <Button onClick={() => onOpen(id)}>{t.modules.open}</Button>}
+      {outdated && (
+        <Button variant="primary" disabled={entry.step !== null} onClick={() => store.install(id)}>
+          {t.modules.update}
+        </Button>
       )}
+      <TextButton disabled={entry.step !== null} onClick={() => setConfirming(true)}>
+        {t.modules.remove}
+      </TextButton>
     </div>
   );
 };

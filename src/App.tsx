@@ -19,7 +19,7 @@ export const App = () => {
   const store = useStore();
   const all = useUpdateAll(store);
   const [route, setRoute] = useState(previewRoute);
-  /** The module chosen in the list, or null until one is. */
+  /** The module whose details are open in the list, or null. */
   const [chosen, setChosen] = useState<string | null>(null);
   const [intro, setIntro] = useState(previewIntro);
   const [revealed, setRevealed] = useState(!previewIntro);
@@ -49,9 +49,8 @@ export const App = () => {
   // The program of a module draws its own window. This one only fills in until it is there.
   const awaited = isPage ? undefined : store?.modules.find((entry) => entry.id === route && entry.installed);
   const page = isPage || awaited ? route : 'modules';
-  const selected = store?.modules.find((entry) => entry.id === chosen) ?? store?.modules[0];
-  const known = selected && (chosen || selected.installed || selected.step);
-  const form = awaited ? 'cube' : page !== 'modules' ? FORMS[page] : known ? (FORMS[selected.id] ?? 'cube') : 'mascot';
+  const selected = store?.modules.find((entry) => entry.id === chosen);
+  const form = awaited ? 'cube' : page !== 'modules' ? FORMS[page] : selected ? (FORMS[selected.id] ?? 'cube') : 'mascot';
 
   return (
     <>

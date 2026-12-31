@@ -90,6 +90,15 @@
   min-height: 72px;
   padding: 12px 0;
 }
+.hub-row__line {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.hub-row__line > .hub-row__head {
+  flex: 1;
+  min-width: 0;
+}
 .hub-row__name {
   min-width: 0;
 }
@@ -177,8 +186,10 @@ button.hub-row__head:focus-visible {
   gap: 10px;
   min-height: 44px;
 }
-.hub-actions .dc-textbtn {
+.hub-actions > * + .dc-textbtn {
   margin-left: 8px;
+}
+.hub-actions .dc-textbtn {
   outline-offset: 5px;
   font-size: 14px;
 }

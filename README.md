@@ -2,7 +2,7 @@
 
 # Dendro
 
-Dendro assombrit tes écrans et installe les modules dont tu as besoin, sous Windows. Le premier est **Capture** : images, vidéos et GIF de ton écran.
+Une petite application pour Windows, à compléter avec les modules de ton choix. Elle arrive sans aucun module : tu ajoutes ceux que tu veux, et tu les retires quand tu veux.
 
 **[Télécharger Dendro](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe)** · Windows 10 ou 11, 64 bits · gratuit · [English](#english)
 
@@ -11,14 +11,18 @@ Dendro assombrit tes écrans et installe les modules dont tu as besoin, sous Win
 ## Ce que fait Dendro
 
 - **Luminosité** : un filtre assombrit tous tes écrans, même en dessous du minimum de l’écran. `Ctrl+Alt+L` l’active ou le coupe.
-- **Modules** : tu installes ce qui te sert, tu retires le reste, et tout s’utilise dans la même fenêtre.
+- **Modules** : tu choisis dans la liste, Dendro télécharge depuis GitHub, et chaque module s’ouvre depuis le haut de la fenêtre.
+- **Mises à jour** : Dendro et ses modules se mettent à jour depuis l’application.
+
+## Les modules
+
 - **Capture** : capture ou filme une zone ou tout l’écran, annote, monte tes vidéos, exporte en GIF, compresse et retrouve une image grâce au texte qu’elle contient. Tes fichiers restent sur ton ordinateur, sauf si tu choisis Google Drive, Discord ou Dendro Studios.
 
 ## Installer Dendro
 
 1. **Télécharge** [Dendro-Setup.exe](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe). Si le navigateur hésite, choisis de conserver le fichier.
 2. **Ouvre-le.** Windows affiche sans doute « Windows a protégé votre ordinateur ». Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
-3. **Choisis Capture** dans la page Modules de Dendro, puis clique sur **Installer**.
+3. **Ajoute tes modules** : dans la page **Modules**, clique sur **Installer** à côté de ceux que tu veux.
 
 ### Pourquoi Windows affiche ce message
 
@@ -47,11 +51,11 @@ Sur certains PC sous Windows 11, le **Contrôle intelligent des applications** (
 
 ## English
 
-Dendro dims your screens and installs the modules you need, on Windows 10 or 11, 64-bit. The first one is **Capture**: screenshots, recordings and GIFs, with editing and text search.
+A small app for Windows 10 or 11, 64-bit, that you complete with the modules you choose. It comes without any module and also dims your screens. Available module: **Capture**, for screenshots, recordings and GIFs, with editing and text search.
 
 1. **Download** [Dendro-Setup.exe](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe).
 2. **Open it.** Windows will probably say “Windows protected your PC”, because Dendro is not signed with a paid certificate. Click **More info**, then **Run anyway**. Smart App Control, on some Windows 11 computers, blocks Dendro with no way to continue.
-3. **Choose Capture** on the Modules page, then click **Install**.
+3. **Add your modules**: on the **Modules** page, click **Install** next to the ones you want.
 
 When you close the window, Dendro stays next to the clock. Right-click its icon to quit. New versions appear under **Updates**. To uninstall, open **Apps** in the Windows settings: modules are removed, your captures stay in their folder. Something wrong? [Report it here](https://github.com/Valeence/Dendro/issues/new).
 
@@ -77,30 +81,15 @@ Il faut [Node.js](https://nodejs.org) 24.2 ou plus récent et [Rust](https://rus
 | `npm run build` | Construit tout dans `release` sous Windows, avec une clé d’essai |
 | `npm run feed` | Propose les modules de `release` au Dendro construit avec eux |
 
-### Avant la première publication
+### La clé et FFmpeg
 
-1. **La clé.** `TAURI_SIGNING_PRIVATE_KEY` est la clé privée, sans mot de passe, qui correspond à la clé publique de `src-tauri/tauri.conf.json`. Ajoute-la aux secrets du dépôt, avec le chemin de ton fichier :
+**La clé.** Le secret `TAURI_SIGNING_PRIVATE_KEY` du dépôt est la clé privée, sans mot de passe, qui correspond à la clé publique de `src-tauri/tauri.conf.json`. Garde deux copies hors de cet ordinateur, par exemple dans un gestionnaire de mots de passe et sur une clé USB rangée. GitHub ne la rend jamais. Si elle est perdue, les Dendro déjà installés ne pourront plus se mettre à jour. Si elle est volée, quelqu’un d’autre pourra signer à ta place.
 
-   ```sh
-   gh secret set TAURI_SIGNING_PRIVATE_KEY --repo Valeence/Dendro < chemin/de/la/cle
-   ```
-
-   Garde deux copies hors de cet ordinateur, par exemple dans un gestionnaire de mots de passe et sur une clé USB rangée. GitHub ne la rend jamais. Si elle est perdue, les Dendro déjà installés ne pourront plus se mettre à jour. Si elle est volée, quelqu’un d’autre pourra signer à ta place.
-
-2. **FFmpeg.** Capture l’utilise pour les vidéos. Le programme et ses sources restent dans une version à part, qui ne devient jamais la dernière. Dans un dossier vide :
-
-   ```sh
-   gh release download ffmpeg-9.1-win64-1 --repo Valeence/Dendro-Capture --pattern ffmpeg.exe --pattern ffmpeg-9.1-sources.tar.gz
-   shasum -a 256 -c <<'FIN'
-   65270c1c76792b90381c3d26668a1e0a30fa0cf91428603338843f7fef619dd1  ffmpeg.exe
-   61527d7a68fb448f228ccfeefee7b180e8e7c6bfe19d47214e372fcd1ba54819  ffmpeg-9.1-sources.tar.gz
-   FIN
-   gh release create ffmpeg-9.1-win64-1 ffmpeg.exe ffmpeg-9.1-sources.tar.gz --repo Valeence/Dendro --target main --prerelease --latest=false --title "FFmpeg 9.1" --notes "Le programme utilisé par Capture et ses sources. / The program used by Capture and its sources."
-   ```
-
-3. **La répétition.** Dans [Actions](https://github.com/Valeence/Dendro/actions/workflows/release.yml), lance **Dendro** sur `main` avec **Run workflow**. Tout est construit, installé, essayé puis désinstallé sur un Windows de GitHub, et rien n’est publié. Les fichiers restent cinq jours sur la page de l’exécution.
+**FFmpeg.** Capture l’utilise pour les vidéos. Le programme et ses sources restent dans [une version à part](https://github.com/Valeence/Dendro/releases/tag/ffmpeg-9.1-win64-1), qui ne devient jamais la dernière. Ne la supprime pas.
 
 ### Publier
+
+Pour répéter sans rien publier, lance **Dendro** dans [Actions](https://github.com/Valeence/Dendro/actions/workflows/release.yml) avec **Run workflow**. Tout est construit, installé, essayé puis désinstallé sur un Windows de GitHub. Les fichiers restent cinq jours sur la page de l’exécution.
 
 Depuis `main`, une fois les changements envoyés :
 
