@@ -1,0 +1,317 @@
+/* The pages of Dendro: a column of quiet rows, beside one shape made of cubes that changes with
+   the page. */
+
+/* --- Page --- */
+.hub-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 58%);
+  padding: 40px 0 32px 32px;
+}
+.hub-stage {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44%;
+  animation: hub-light 0.7s var(--out) backwards;
+}
+@keyframes hub-light {
+  from {
+    opacity: 0;
+  }
+}
+/* A little light behind the shape. */
+.hub-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(closest-side, rgba(var(--text-rgb), 0.09), rgba(var(--text-rgb), 0));
+}
+.hub-stage canvas {
+  position: relative;
+  min-height: 0;
+}
+
+.hub-page h1 {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 34px;
+  letter-spacing: -0.022em;
+}
+.hub-head {
+  flex: none;
+}
+.hub-head p,
+.hub-wait p {
+  max-width: 34em;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.hub-page .hub-problem {
+  color: var(--danger);
+}
+
+/* --- Rows --- */
+.hub-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 28px -12px 0;
+  padding: 0 12px;
+  overflow: auto;
+  /* The last rows fade while there is more to scroll to. */
+  mask: linear-gradient(#000 calc(100% - 40px), transparent) no-repeat 0 0 / 100% calc(100% + 40px);
+  animation: hub-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 40px) 100%;
+}
+@keyframes hub-more {
+  from {
+    mask-size: 100% 100%;
+  }
+}
+.hub-row {
+  position: relative;
+  border-top: 1px solid var(--line);
+  animation: dc-rise 0.7s var(--out) calc(0.05s + var(--i) * 0.05s) backwards;
+}
+.hub-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.hub-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 0;
+}
+.hub-row__name {
+  min-width: 0;
+}
+.hub-row__name strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.hub-row__name small,
+.hub-version small {
+  display: block;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.hub-row__state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.hub-row__state > svg {
+  transition: transform 0.5s var(--spring);
+}
+.is-open .hub-row__state > svg {
+  transform: rotate(180deg);
+}
+button.hub-row__head:hover .hub-row__state {
+  color: var(--text);
+}
+button.hub-row__head:focus-visible {
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+
+/* The details of the chosen module. */
+.hub-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.55s var(--out),
+    visibility 0s 0.3s;
+}
+.hub-fold > div {
+  min-height: 0;
+  /* Room for the focus rings, which would be cut on the left. */
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+.is-open > .hub-fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.is-open > .hub-fold > div {
+  opacity: 1;
+}
+.hub-row__details {
+  display: grid;
+  gap: 14px;
+  padding: 2px 0 24px;
+}
+.hub-row__details > p {
+  max-width: 36em;
+  font-size: 15px;
+  line-height: 22px;
+}
+.hub-row__details .hub-row__facts {
+  display: flex;
+  gap: 18px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.hub-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.hub-actions .dc-textbtn {
+  margin-left: 8px;
+  outline-offset: 5px;
+  font-size: 14px;
+}
+.hub-confirm {
+  animation: dc-rise 0.5s var(--out);
+}
+.hub-confirm p {
+  flex: 1;
+  color: var(--text-2);
+  line-height: 20px;
+}
+.hub-confirm strong {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hub-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  z-index: 1;
+  height: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.7);
+  transform: scaleX(var(--at));
+  transform-origin: left;
+  transition: transform 0.4s linear;
+}
+
+.hub-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.hub-empty {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* --- Updates --- */
+.hub-version {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hub-version strong {
+  display: block;
+  color: var(--text-2);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.hub-version.is-new strong {
+  color: var(--text);
+}
+.hub-version .dc-busy {
+  margin-right: 6px;
+}
+.hub-foot {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 24px;
+}
+.hub-last {
+  flex: 1;
+  color: var(--text-2);
+}
+.hub-last small {
+  display: block;
+  font-size: 14px;
+}
+.hub-last strong {
+  margin-right: 4px;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+
+/* --- Preferences --- */
+.hub-links {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 4px;
+}
+
+/* --- Waiting for a module --- */
+.hub-wait {
+  position: relative;
+  margin: auto 0;
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+/* Most of the time the window of the module is there before this can be read. */
+.hub-wait.is-late {
+  animation-delay: 0.3s;
+}
+.hub-wait p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hub-wait .hub-actions {
+  margin-top: 22px;
+}
+.hub-wait .hub-progress {
+  bottom: -20px;
+}
+
+/* --- After the introduction --- */
+.is-revealed > .da-bar > * {
+  animation: dc-reveal 0.8s var(--out) backwards;
+}
+
+/* On a small or highly scaled display. */
+@media (max-height: 600px) {
+  .hub-page {
+    padding: 24px 0 24px 24px;
+  }
+  .hub-list {
+    margin-top: 20px;
+  }
+}

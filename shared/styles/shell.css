@@ -1,0 +1,233 @@
+/* What Dendro and its modules share around their pages: the parts of the bar,
+   the entrance of a page, the startup intro and the cube stage. */
+
+/* --- Bar parts --- */
+.dc-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  font-stretch: 125%;
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dc-mark img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.dc-bar__space {
+  flex: 1;
+  align-self: stretch;
+}
+
+/* Lit cube under the current page. RollingCube (components/ui.tsx) sets --x and
+   --r so it rolls to the next tab when the page changes. */
+.dc-nav__cube {
+  left: 0;
+  bottom: -9px;
+  width: 6px;
+  height: 6px;
+  transform: translateX(calc(var(--x) - 3px)) rotate(var(--r));
+  transition: transform 0.55s var(--spring);
+}
+
+.dc-wincontrols {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.dc-wincontrols button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--text-2);
+  transition:
+    color 0.2s var(--snap),
+    background-color 0.2s var(--snap);
+}
+.dc-wincontrols button:hover {
+  color: var(--text);
+  background: rgba(var(--text-rgb), 0.075);
+}
+.dc-wincontrols .is-close:hover {
+  color: #fff;
+  background: #c4372b;
+}
+
+/* --- Pages --- */
+/* A page slides in from the right when its tab is to the right of the previous
+   one, and from the left otherwise (--dir is 1 or -1). */
+.dc-view {
+  height: 100%;
+  animation: dc-view-in 0.7s var(--spring) both;
+}
+@keyframes dc-view-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, 1) * 28px));
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes dc-reveal {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* --- Startup intro (Intro in components/CubeStage.tsx) --- */
+/* Opaque overlay over the app. A blue line grows across the middle of the
+   name, two shades slide apart from it to reveal the name, and the name is
+   then scanned into cubes on the canvas. */
+.dc-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.38s linear;
+}
+.dc-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+.dc-intro.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+.dc-intro__mark {
+  position: relative;
+  padding: 0.5em 0;
+  font-size: clamp(30px, 6.2vw, 68px);
+}
+.dc-intro__name {
+  font: 600 1em / 1 var(--font);
+  font-stretch: 125%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.dc-intro:not(.is-wait) .dc-intro__name {
+  visibility: visible;
+}
+.dc-intro__shade {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  height: calc(50% + 1px);
+  background: var(--bg);
+  pointer-events: none;
+}
+.dc-intro__shade--top {
+  top: -1px;
+}
+.dc-intro__shade--bottom {
+  bottom: -1px;
+}
+.dc-intro__shade::after {
+  content: "";
+  position: absolute;
+  left: 1%;
+  right: 1%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 14%, #a9cbff 50%, var(--accent) 86%, transparent);
+  box-shadow:
+    0 0 10px rgba(var(--accent-rgb), 0.85),
+    0 0 28px rgba(var(--accent-rgb), 0.35);
+  transform: scaleX(0);
+}
+.dc-intro__shade--top::after {
+  bottom: 0;
+}
+.dc-intro__shade--bottom::after {
+  top: 0;
+}
+.dc-intro:not(.is-wait) .dc-intro__shade::after {
+  animation: dc-intro-line 0.16s var(--out) 0.04s both;
+}
+.dc-intro:not(.is-wait) .dc-intro__shade--top {
+  animation: dc-intro-up 0.3s var(--out) 0.14s both;
+}
+.dc-intro:not(.is-wait) .dc-intro__shade--bottom {
+  animation: dc-intro-down 0.3s var(--out) 0.14s both;
+}
+.dc-intro--short:not(.is-wait) .dc-intro__shade::after {
+  animation-duration: 0.12s;
+}
+.dc-intro--short:not(.is-wait) .dc-intro__shade {
+  animation-duration: 0.22s;
+  animation-delay: 0.1s;
+}
+@keyframes dc-intro-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes dc-intro-up {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  94% {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+@keyframes dc-intro-down {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  94% {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+.dc-intro__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: transform 0.5s var(--in-out);
+}
+.dc-intro.is-leaving .dc-intro__canvas {
+  transform: scale(0.92);
+}
+
+/* --- Cube stage --- */
+.dc-cubes {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.dc-cubes canvas {
+  width: 100%;
+  height: 100%;
+}
+.dc-cubes__still {
+  color: var(--text-3);
+}

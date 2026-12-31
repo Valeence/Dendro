@@ -1,0 +1,22 @@
+[package]
+name = "dendro-link"
+version = "1.0.0"
+description = "What Dendro and its modules say to each other"
+license = "GPL-3.0-only"
+publish = false
+edition = "2021"
+
+[lib]
+doctest = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }

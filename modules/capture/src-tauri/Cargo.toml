@@ -1,0 +1,52 @@
+[package]
+name = "dendro-capture"
+version = "1.0.0"
+description = "The Capture module of Dendro"
+license = "GPL-3.0-only"
+publish = false
+edition = "2021"
+
+[[bin]]
+name = "DendroCapture"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+arboard = "3"
+base64 = "0.22"
+dendro-link.workspace = true
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "native-tls", "form", "query", "stream"] }
+rfd = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tauri = { workspace = true, features = ["protocol-asset"] }
+tauri-plugin-global-shortcut.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance = "2"
+urlencoding = "2.1"
+xcap = { version = "0.11", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.25"
+windows-capture = "~2.0"
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Media",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }

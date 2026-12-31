@@ -1,0 +1,111 @@
+import {
+  DEFAULT_API_BASE_URL,
+  DEFAULT_AREA_SHORTCUT,
+  DEFAULT_FULLSCREEN_SHORTCUT,
+  DEFAULT_REDO_SHORTCUT,
+  DEFAULT_UNDO_SHORTCUT,
+  DEFAULT_VIDEO_AREA_SHORTCUT,
+  DEFAULT_VIDEO_FULLSCREEN_SHORTCUT,
+  DEVICE_KEY,
+  MAX_VIDEO_DURATION_SECONDS,
+  PENDING_KEY,
+  QUEUE_LIMIT,
+  SETTINGS_KEY,
+} from './constants';
+import type { Destination, DeviceState, PendingUpload, Settings } from './types';
+import { clamp, loadJson, normalizedShortcut } from './util';
+import { apiEndpoint, pairedDevice } from './endpoint';
+
+const defaultSettings = (): Settings => ({
+  setupDone: false,
+  destination: 'local',
+  keepLocalCopy: false,
+  apiBaseUrl: DEFAULT_API_BASE_URL,
+  deviceName: 'DendroCapture Desktop',
+  areaShortcut: DEFAULT_AREA_SHORTCUT,
+  fullscreenShortcut: DEFAULT_FULLSCREEN_SHORTCUT,
+  videoAreaShortcut: DEFAULT_VIDEO_AREA_SHORTCUT,
+  videoFullscreenShortcut: DEFAULT_VIDEO_FULLSCREEN_SHORTCUT,
+  undoShortcut: DEFAULT_UNDO_SHORTCUT,
+  redoShortcut: DEFAULT_REDO_SHORTCUT,
+  qualityScale: 1,
+  delaySeconds: 2,
+  videoDurationSeconds: 10,
+  videoSystemAudio: false,
+  openAfterUpload: false,
+  hideDuringCapture: true,
+  showAfterCapture: true,
+  freezeSelection: false,
+  ocrEnabled: true,
+  googleDriveClientId: '',
+  discordPairingChannelId: '',
+});
+
+type Raw = Record<string, unknown>;
+
+// An invalid saved destination must not silently redirect to the default server.
+const savedEndpoint = (raw: Raw, base: Settings): string =>
+  raw.apiBaseUrl === undefined ? base.apiBaseUrl : apiEndpoint(raw.apiBaseUrl) ?? '';
+
+// Validators for persisted fields. A value of the wrong type is replaced by the fallback (an empty string
+// for `stringOrEmpty`). `nonEmptyString` also rejects blank strings.
+const nonEmptyString = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value.trim() ? value : fallback;
+const stringOrEmpty = (value: unknown): string => (typeof value === 'string' ? value : '');
+const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
+/** Out-of-range numbers are clamped rather than replaced by the fallback. */
+const num = (value: unknown, fallback: number, min: number, max: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? clamp(value, min, max) : fallback;
+const destinationOf = (value: unknown, fallback: Destination): Destination =>
+  value === 'local' || value === 'dendroApi' || value === 'googleDrive' || value === 'discord' ? value : fallback;
+const shortcut = (value: unknown, fallback: string): string =>
+  normalizedShortcut(nonEmptyString(value, fallback)) || fallback;
+
+/** Loads the persisted settings. Each field is validated, since stored values can be stale or edited by hand. */
+export const loadSettings = (): Settings => {
+  const base = defaultSettings();
+  const raw = loadJson<Raw>(SETTINGS_KEY, {});
+  return {
+    setupDone: bool(raw.setupDone, false),
+    destination: destinationOf(raw.destination, base.destination),
+    keepLocalCopy: bool(raw.keepLocalCopy, base.keepLocalCopy),
+    apiBaseUrl: savedEndpoint(raw, base),
+    deviceName: nonEmptyString(raw.deviceName, base.deviceName),
+    areaShortcut: shortcut(raw.areaShortcut, base.areaShortcut),
+    fullscreenShortcut: shortcut(raw.fullscreenShortcut, base.fullscreenShortcut),
+    videoAreaShortcut: shortcut(raw.videoAreaShortcut, base.videoAreaShortcut),
+    videoFullscreenShortcut: shortcut(raw.videoFullscreenShortcut, base.videoFullscreenShortcut),
+    undoShortcut: shortcut(raw.undoShortcut, base.undoShortcut),
+    redoShortcut: shortcut(raw.redoShortcut, base.redoShortcut),
+    qualityScale: num(raw.qualityScale, base.qualityScale, 0.25, 1),
+    delaySeconds: num(raw.delaySeconds, base.delaySeconds, 0, 10),
+    videoDurationSeconds: num(raw.videoDurationSeconds, base.videoDurationSeconds, 1, MAX_VIDEO_DURATION_SECONDS),
+    videoSystemAudio: bool(raw.videoSystemAudio, base.videoSystemAudio),
+    openAfterUpload: bool(raw.openAfterUpload, base.openAfterUpload),
+    hideDuringCapture: bool(raw.hideDuringCapture, base.hideDuringCapture),
+    showAfterCapture: bool(raw.showAfterCapture, base.showAfterCapture),
+    freezeSelection: bool(raw.freezeSelection, base.freezeSelection),
+    ocrEnabled: bool(raw.ocrEnabled, base.ocrEnabled),
+    googleDriveClientId: stringOrEmpty(raw.googleDriveClientId),
+    discordPairingChannelId: stringOrEmpty(raw.discordPairingChannelId),
+  };
+};
+
+export const loadDeviceState = (configured: string): DeviceState | null => {
+  const raw = loadJson<Partial<DeviceState> | null>(DEVICE_KEY, null);
+  const paired = pairedDevice(raw, configured);
+  if (!paired && raw) localStorage.removeItem(DEVICE_KEY);
+  return paired;
+};
+
+/** Loads the upload retry queue, dropping malformed entries and normalizing enum fields. */
+export const loadPendingQueue = (): PendingUpload[] =>
+  loadJson<Array<Partial<PendingUpload>>>(PENDING_KEY, [])
+    .filter((item) => typeof item.id === 'string' && typeof item.capturedAt === 'string')
+    .map((item): PendingUpload => ({
+      ...(item as PendingUpload),
+      mode: item.mode === 'fullscreen' ? 'fullscreen' : 'area',
+      mediaKind: item.mediaKind === 'video' ? 'video' : 'image',
+      destination: item.destination === 'googleDrive' || item.destination === 'discord' ? item.destination : 'dendroApi',
+    }))
+    .slice(0, QUEUE_LIMIT);

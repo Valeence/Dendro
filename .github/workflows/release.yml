@@ -1,0 +1,151 @@
+# A tag `v*`, pushed by `npm run release`, publishes Dendro and its modules. A pull request or a
+# manual run goes through the same steps with a key made on the spot, and publishes nothing.
+name: Dendro
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  checks:
+    name: Contrôles
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Reprendre ce qui est déjà compilé
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: checks-${{ hashFiles('Cargo.lock') }}
+          restore-keys: checks-
+      - run: npm ci --ignore-scripts
+      - name: Types, tests des pages, des scripts et des programmes
+        run: npm test
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # What a tag saves is out of reach of the other runs, so it would only take up room.
+      - name: Garder ce qui est compilé
+        if: github.event_name != 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  build:
+    name: Construction et essai
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Reprendre ce qui est déjà compilé
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: release-
+      - run: npm ci --ignore-scripts
+      - name: FFmpeg
+        run: node scripts/ffmpeg.mjs
+      - name: Version, clé, licences et modules à construire
+        id: prepare
+        run: node scripts/prepare.mjs ${{ github.event_name == 'push' && '--publish' || '' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      - name: Capture
+        if: contains(fromJSON(steps.prepare.outputs.modules), 'capture')
+        run: npm run build:capture
+      - name: Dendro et son installateur
+        run: npm run build:hub
+      - name: Modules, signatures et vérification
+        run: node scripts/package.mjs
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      - name: Installer, ouvrir, ajouter Capture et désinstaller
+        run: node scripts/smoke.mjs
+      - name: Garder les fichiers à publier
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dendro
+          path: release/assets
+          if-no-files-found: error
+          retention-days: 5
+          overwrite: true
+      - name: Garder les images de l’essai
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: essai
+          path: release/smoke
+          if-no-files-found: ignore
+          retention-days: 5
+          overwrite: true
+      - name: Garder ce qui est compilé
+        if: github.event_name != 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  publish:
+    name: Publication
+    needs: [checks, build]
+    if: github.event_name == 'push'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dendro
+          path: release/assets
+      - name: Publier
+        run: node scripts/publish.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

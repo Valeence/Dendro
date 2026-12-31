@@ -1,0 +1,243 @@
+/* Design tokens, font faces and base element styles. The palette follows the
+   Dendro Studios website: near-black backgrounds, warm off-white text and one
+   blue accent reserved for scan lines, glints and focus rings. Archivo is the
+   text face (its width axis provides the wide wordmark); Martian Mono is used
+   for small labels and figures. */
+
+/* --- Fonts --- */
+@font-face {
+  font-family: "Archivo";
+  src: url("../fonts/archivo-latin-wdth-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Martian Mono";
+  src: url("../fonts/martian-mono-latin-wdth-wght.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}
+
+/* --- Tokens --- */
+:root {
+  --bg: #0b0b0a;
+  --bg-2: #131311;
+  --bg-3: #1b1b19;
+  --line: rgba(236, 235, 230, 0.11);
+  --line-2: rgba(236, 235, 230, 0.22);
+  --text: #ecebe6;
+  --text-2: #a6a29a;
+  --text-3: #6d6a64;
+  --accent: #3d8bff;
+  --accent-hi: #9cc4ff;
+  --danger: #ff9a8a;
+  --bg-rgb: 11, 11, 10;
+  --bg-2-rgb: 19, 19, 17;
+  --text-rgb: 236, 235, 230;
+  --accent-rgb: 61, 139, 255;
+  --bar-h: 48px;
+  --pad: 24px;
+  --font: "Archivo", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --mono: "Martian Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --in-out: cubic-bezier(0.83, 0, 0.17, 1);
+  --snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Spring approximated with linear(); it overshoots by about 4% and settles. */
+  --spring: linear(
+    0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.9%,
+    1.043 22.6%, 1.047 25%, 1.036 28.4%, 1.006 36.2%, 0.996 42%, 1
+  );
+  color-scheme: dark;
+}
+
+/* --- Base elements --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font: 400 14px / 1.5 var(--font);
+  font-kerning: normal;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+h1,
+h2,
+p,
+ol,
+ul,
+dl,
+dd,
+pre {
+  margin: 0;
+}
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  user-select: text;
+}
+
+img {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: rgba(var(--accent-rgb), 0.4);
+}
+
+/* --- Scrollbars --- */
+/* Thin thumb on a transparent track. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--text-rgb), 0.16) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: rgba(var(--text-rgb), 0.16);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--text-rgb), 0.3);
+  background-clip: content-box;
+}
+
+/* --- Monospace text --- */
+.dc-mono {
+  font-family: var(--mono);
+  font-stretch: 87.5%;
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+
+code {
+  font-family: var(--mono);
+  font-stretch: 87.5%;
+  font-size: 11px;
+}
+
+/* --- Language switch --- */
+/* Transition played when the language changes (lib/i18n.tsx). A static copy of
+   the previous page is clipped away from the top while the scan line moves
+   down over the page in the new language. */
+.dc-langscan-ghost {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  pointer-events: none;
+  background: var(--bg);
+}
+.dc-langscan {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 10%, #a9cbff 50%, var(--accent) 90%, transparent);
+  box-shadow: 0 0 16px 1px rgba(var(--accent-rgb), 0.75);
+  pointer-events: none;
+  will-change: transform;
+}
+.dc-langscan::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  height: 90px;
+  background: linear-gradient(to top, rgba(var(--accent-rgb), 0.11), rgba(var(--accent-rgb), 0));
+}
+.dc-langscan__tag {
+  position: absolute;
+  right: var(--pad);
+  top: -9px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font: 500 10px / 1.4 var(--mono);
+  letter-spacing: 0.08em;
+}
+
+/* --- Startup error --- */
+.dc-booterror {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 40px;
+  text-align: center;
+}
+.dc-booterror h1 {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.dc-booterror p {
+  margin: 10px 0;
+  color: var(--text-2);
+}
+.dc-booterror small {
+  color: var(--text-3);
+}
+
+/* --- Reduced motion --- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+}

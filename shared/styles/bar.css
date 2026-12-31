@@ -1,0 +1,331 @@
+/* The window of Dendro and of its modules: the bar at the top (components/Bar.tsx), the panel of
+   the sun (components/Brightness.tsx) and the page area. */
+.da-window {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr);
+  /* The window is frameless, so it draws its own 1px border. */
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.da-body {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* --- Bar --- */
+.da-bar {
+  position: relative;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 8px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.da-bar .dc-mark {
+  gap: 10px;
+  margin-right: 21px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+}
+.da-bar .dc-mark img {
+  width: 28px;
+  height: 28px;
+  transition: transform 0.35s var(--spring);
+}
+.da-bar .dc-mark:hover img {
+  transform: rotate(-8deg) scale(1.05);
+}
+.da-tabs,
+.da-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.da-side {
+  position: relative;
+  flex: none;
+  margin-right: 22px;
+}
+.da-tabs button,
+.da-tools button {
+  position: relative;
+  display: grid;
+  place-content: center;
+  place-items: center;
+  height: 35px;
+  border-radius: 7px;
+  color: var(--text-2);
+  transition: color 0.2s var(--snap);
+}
+.da-tabs button {
+  padding: 0 13px;
+  font-size: 14px;
+  white-space: nowrap;
+  animation: dc-rise 0.6s var(--out) calc(var(--i) * 0.05s) backwards;
+}
+/* Reserves the width of the active weight, so the row stays still when the page changes. */
+.da-tabs button::before {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+.da-tabs [aria-current] {
+  font-weight: 600;
+}
+.da-tools button {
+  width: 40px;
+}
+.da-tools button svg {
+  transition: transform 0.5s var(--spring);
+}
+.da-tools button:active svg {
+  transform: scale(0.88);
+  transition-duration: 0.12s;
+}
+.da-tabs button:hover,
+.da-tools button:hover,
+.da-tabs [aria-current],
+.da-tools [aria-current],
+.da-tools [aria-expanded="true"] {
+  color: var(--text);
+}
+.da-tools .da-sun[data-on="true"] {
+  color: var(--accent-hi);
+}
+/* An update is waiting. */
+.da-tools button i {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.da-bar > .dc-nav__cube {
+  bottom: -3px;
+  border-radius: 1px;
+}
+.da-tools .da-sun[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: da-square 0.25s var(--out);
+}
+@keyframes da-square {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.da-bar .dc-wincontrols {
+  gap: 0;
+}
+.da-bar .dc-wincontrols button {
+  width: 42px;
+  height: 34px;
+  color: var(--text);
+}
+.da-bar .dc-wincontrols svg {
+  stroke-width: 1.05;
+}
+/* The window is 1200px wide; the bar is only narrower on small or highly scaled displays. */
+@media (max-width: 900px) {
+  .da-bar {
+    padding: 0 6px 0 12px;
+  }
+  .da-bar .dc-mark {
+    margin-right: 8px;
+  }
+  .da-bar .dc-mark span {
+    display: none;
+  }
+  .da-tabs button {
+    padding: 0 8px;
+  }
+  .da-side {
+    margin-right: 6px;
+  }
+}
+
+/* --- Brightness --- */
+.da-light {
+  position: absolute;
+  top: calc(100% + 22px);
+  /* Centred under the sun, the first button of the row. */
+  left: -156px;
+  z-index: 30;
+  width: 352px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #171715;
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 30px 80px -24px rgba(0, 0, 0, 0.9);
+}
+.da-light__scene {
+  position: relative;
+  height: 180px;
+  padding: 16px 20px;
+  isolation: isolate;
+}
+.da-light__scene img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.da-light__scene img + img {
+  opacity: var(--night);
+  transition: opacity 0.25s linear;
+}
+/* Keeps the figures readable by day. */
+.da-light__scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, rgba(5, 14, 22, 0.58), rgba(5, 14, 22, 0) 78%);
+}
+.da-light__scene h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.da-light__close {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  transition: background-color 0.2s var(--snap);
+}
+.da-light__close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.da-light__scene strong {
+  position: absolute;
+  bottom: 38px;
+  font-size: 45px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.da-light__scene p {
+  position: absolute;
+  bottom: 15px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.da-light__body {
+  padding: 22px 20px 8px;
+}
+.da-light input {
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.da-light input::-webkit-slider-runnable-track {
+  --at: calc(10px + var(--share) * (100% - 20px));
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--at), rgba(var(--text-rgb), 0.14) var(--at));
+}
+.da-light input::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 10px;
+  background: var(--text);
+  transition: transform 0.4s var(--spring);
+}
+.da-light input:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.da-light input:focus-visible {
+  outline: none;
+}
+.da-light input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px #171715,
+    0 0 0 4px var(--accent);
+}
+.da-light__levels {
+  position: relative;
+  height: 24px;
+  margin: 4px 0 13px;
+}
+.da-light__levels button {
+  position: absolute;
+  left: calc(10px + var(--share) * (100% - 20px));
+  width: 34px;
+  margin-left: -17px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  text-align: center;
+  transition: color 0.2s var(--snap);
+}
+.da-light__levels button:hover,
+.da-light__levels [aria-pressed="true"] {
+  color: var(--text);
+}
+.da-light__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.da-light__row p {
+  font-weight: 600;
+  line-height: 19px;
+}
+.da-light__row small {
+  display: block;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* --- From one window to the next --- */
+/* The page waits, cleared, behind the window that replaces it. Its animations start when
+   `data-away` goes, as if it had just been opened (useArrivals in lib/hub.ts). */
+[data-away] .da-body,
+[data-away] .da-bar > .dc-nav__cube {
+  opacity: 0;
+}
+[data-away] .da-body *,
+[data-away] .da-body *::before,
+[data-away] .da-body *::after {
+  animation: none !important;
+  transition: none !important;
+}
+[data-away] .da-bar > .dc-nav__cube {
+  transition: none !important;
+}

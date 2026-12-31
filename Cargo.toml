@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["link", "src-tauri", "modules/capture/src-tauri"]
+
+[workspace.dependencies]
+dendro-link = { path = "link" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13.1", features = ["image-png"] }
+tauri-build = "2.8.1"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+windows-sys = "0.61"
+
+# Image work is far too slow at opt-level 0; keep these fast even in `tauri dev`.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.xcap]
+opt-level = 3
+
+[profile.release]
+codegen-units = 8
+lto = "thin"
+opt-level = 3
+strip = true
