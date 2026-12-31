@@ -21,6 +21,11 @@ const ownText = {
   'webview2-com-sys': 'webview2-com.txt',
   '@tesseract.js-data/eng': 'tesseract-core.txt',
   '@tesseract.js-data/fra': 'tesseract-core.txt',
+  delegate: 'apache-2.0.txt',
+  pageant: 'apache-2.0.txt',
+  russh: 'apache-2.0.txt',
+  'russh-cryptovec': 'apache-2.0.txt',
+  'russh-util': 'apache-2.0.txt',
 };
 
 /** Declared by a dependency for Node.js or for its own build, and absent from the pages. */
@@ -101,6 +106,19 @@ const programs = {
   windows: { title: 'DENDRO FENÊTRES', crate: 'dendro-windows', pages: ['modules/windows/src', 'shared'], files: common },
   components: { title: 'DENDRO COMPOSANTS', crate: 'dendro-components', pages: ['modules/components/src', 'shared'], files: common },
   devices: { title: 'DENDRO PÉRIPHÉRIQUES', crate: 'dendro-devices', pages: ['modules/devices/src', 'shared'], files: common },
+  remote: {
+    title: 'DENDRO ACCÈS DISTANT',
+    crate: 'dendro-remote',
+    pages: ['modules/remote/src', 'shared'],
+    files: () => [
+      ...common(),
+      // In `DendroWireGuard.exe`. A test compares them with its `go.mod`.
+      { name: 'Go, golang.org/x/crypto, golang.org/x/net, golang.org/x/sys, golang.org/x/time', licence: 'BSD-3-Clause', texts: [licence('go.txt')] },
+      { name: 'golang.zx2c4.com/wireguard, golang.zx2c4.com/wintun', licence: 'MIT', texts: [licence('wireguard-go.txt')] },
+      { name: 'gvisor.dev/gvisor', licence: 'Apache-2.0 et MIT', texts: [licence('gvisor.txt')] },
+      { name: 'github.com/google/btree', licence: 'Apache-2.0', texts: [licence('apache-2.0.txt')] },
+    ],
+  },
 };
 
 const licenceTexts = (folder, name, terms) => {

@@ -1,0 +1,17 @@
+{
+  "id": "remote",
+  "version": "1.0.0",
+  "protocol": 1,
+  "exe": "DendroRemote.exe",
+  "fr": {
+    "title": "Accès distant",
+    "tag": "Ton Mac, depuis ce PC",
+    "body": "Retrouve ton Mac depuis ce PC : ses fichiers, son terminal, son état et son écran, à la maison comme ailleurs."
+  },
+  "en": {
+    "title": "Remote access",
+    "tag": "Your Mac, from this PC",
+    "body": "Reach your Mac from this PC: its files, its terminal, how it is doing and its screen, at home or away."
+  },
+  "tray": []
+}

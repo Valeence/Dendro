@@ -21,6 +21,7 @@ export const modules = [
   { id: 'windows', crate: 'dendro-windows', extra: [] },
   { id: 'components', crate: 'dendro-components', extra: [] },
   { id: 'devices', crate: 'dendro-devices', extra: [] },
+  { id: 'remote', crate: 'dendro-remote', extra: ['DendroWireGuard.exe'] },
 ];
 
 /** The release that offers `ffmpeg.exe` and its sources. */

@@ -1,0 +1,719 @@
+/* The Mac and its pages on the left, the chosen one on the right. Before that, how to add it. */
+
+.dr-problem {
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dr-print {
+  font-family: var(--mono);
+  font-stretch: 87.5%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dr-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(var(--text-rgb), 0.12);
+}
+.dr-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text);
+  transform-origin: 0 50%;
+  transition: transform 0.6s var(--out);
+}
+
+/* --- Adding a Mac --- */
+.dr-welcome {
+  padding-right: 32px;
+}
+.dr-welcome__cube {
+  flex: 1;
+  min-height: 0;
+}
+.dr-steps {
+  padding: 40px 56px;
+}
+.dr-steps li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 34px;
+  animation: dc-rise 0.7s var(--out) calc(0.08s + var(--i) * 0.07s) backwards;
+}
+.dr-steps__number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text);
+  background: rgba(var(--text-rgb), 0.1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.dr-steps p {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.dr-command {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 12px;
+  background: var(--bg-3);
+  text-align: left;
+}
+.dr-command code {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  overflow: hidden;
+  color: var(--text-2);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dr-account {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 14px;
+  margin-top: 16px;
+}
+.dr-account .dr-problem {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* --- Dialogs --- */
+.dr-ask {
+  display: grid;
+  gap: 14px;
+}
+.dr-ask h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.dr-ask p {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.dr-ask .dr-problem {
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dr-ask .dr-command {
+  margin-top: 0;
+}
+.dr-ask .dr-print,
+.dr-paste {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-3);
+}
+.dr-paste {
+  max-height: 160px;
+  overflow: auto;
+  font: 12px / 18px "Cascadia Mono", Consolas, Menlo, monospace;
+}
+.dr-ask__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* --- Left column --- */
+.dr-page {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  /* What fills the screen could not leave a page that keeps the end of its entrance. */
+  animation-fill-mode: backwards;
+}
+.dr-side {
+  padding: 36px 16px 24px 20px;
+}
+.dr-side h1 {
+  display: -webkit-box;
+  padding: 0 12px;
+  overflow: hidden;
+  font-size: 24px;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dr-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 24px;
+  padding: 0 12px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dr-status::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: background-color 0.3s linear;
+}
+.dr-status.is-on::before {
+  background: #7ccf87;
+}
+.dr-status.is-trying::before {
+  background: var(--accent-hi);
+  animation: dr-try 1.4s ease-in-out infinite;
+}
+@keyframes dr-try {
+  50% {
+    opacity: 0.25;
+  }
+}
+.dr-tabs {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 2px;
+}
+.dr-tabs .dm-item {
+  min-height: 42px;
+  color: var(--text-2);
+}
+.dr-tabs .dm-item:hover,
+.dr-tabs .dm-item[aria-current="true"] {
+  color: var(--text);
+}
+.dr-tabs .dm-item strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.dr-count {
+  color: var(--accent-hi);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dr-side__foot {
+  min-height: 26px;
+  padding: 0 12px;
+}
+.dr-main {
+  position: relative;
+}
+
+/* --- Not connected --- */
+.dr-offline {
+  gap: 8px;
+  height: 100%;
+}
+.dr-offline h2,
+.dr-screen h2 {
+  margin-top: 12px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.dr-offline p,
+.dr-screen p {
+  max-width: 30em;
+  font-size: 15px;
+  line-height: 22px;
+}
+.dr-offline .dr-command {
+  max-width: 560px;
+}
+.dr-offline__acts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 38px;
+  margin-top: 20px;
+}
+
+/* --- Overview --- */
+.dr-overview {
+  display: flex;
+  flex-direction: column;
+  padding: 44px 48px 36px;
+}
+.dr-about {
+  min-height: 22px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.dr-cpu {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: end;
+  margin-top: 28px;
+  animation: dc-rise 0.7s var(--out) 0.05s backwards;
+}
+.dr-cpu small {
+  display: block;
+  min-height: 20px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dr-cpu strong {
+  min-height: 60px;
+  font-size: 60px;
+  font-weight: 500;
+  line-height: 60px;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.dr-curve {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  max-height: 250px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+  overflow: visible;
+}
+.dr-curve polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.dr-curve__fill {
+  fill: rgba(var(--accent-rgb), 0.12);
+}
+.dr-measures {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 40px;
+  margin-top: 36px;
+}
+.dr-measure {
+  animation: dc-rise 0.7s var(--out) 0.12s backwards;
+}
+.dr-measure h2 {
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: 0;
+}
+.dr-measure p {
+  min-height: 22px;
+  margin: 2px 0 12px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+.dr-measure p strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* --- Files --- */
+.dr-files__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 40px 16px;
+}
+.dr-trail {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 24px;
+}
+.dr-trail > * {
+  flex: 0 1 auto;
+  min-width: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.2s var(--snap);
+}
+.dr-trail > * + *::before {
+  content: "›";
+  padding: 0 9px;
+  color: var(--text-3);
+}
+.dr-trail button:hover {
+  color: var(--text);
+}
+.dr-trail [aria-current="true"] {
+  flex-shrink: 0.4;
+  color: var(--text);
+  font-weight: 600;
+}
+.dr-files {
+  padding: 0 28px 16px;
+}
+.dr-file {
+  position: relative;
+  border-radius: 9px;
+  /* A folder can hold thousands of files. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+  transition: background-color 0.2s var(--snap);
+  animation: dc-rise 0.5s var(--out) calc(min(var(--i), 14) * 0.02s) backwards;
+}
+.dr-file:hover,
+.dr-file:focus-within {
+  background: rgba(var(--text-rgb), 0.05);
+}
+.dr-file__open {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) 120px 84px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.dr-file__open:focus-visible {
+  outline-offset: -2px;
+  border-radius: 9px;
+}
+.dr-file__name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr-file__date,
+.dr-file__size {
+  overflow: hidden;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  transition: opacity 0.15s linear;
+}
+.dr-file__size svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.dr-file__acts {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s linear;
+}
+.dr-file:hover .dr-file__acts,
+.dr-file:focus-within .dr-file__acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+.dr-file:hover :is(.dr-file__date, .dr-file__size),
+.dr-file:focus-within :is(.dr-file__date, .dr-file__size) {
+  opacity: 0;
+}
+.dr-files__foot {
+  color: var(--text-2);
+}
+.dr-transfer {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 24px;
+  min-width: 0;
+  margin-right: 14px;
+}
+.dr-transfer__name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr-transfer__size {
+  font-variant-numeric: tabular-nums;
+}
+.dr-transfer .dr-bar {
+  grid-column: 1 / -1;
+}
+.dr-transfer .dr-bar > span {
+  background: var(--accent);
+  transition-duration: 0.15s;
+  transition-timing-function: linear;
+}
+.dr-drop {
+  position: absolute;
+  inset: 12px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(var(--bg-rgb), 0.86);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* --- Terminal --- */
+.dr-term {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 24px 20px 16px 28px;
+  overflow: hidden;
+  font: 13.5px / 19px "Cascadia Mono", Consolas, Menlo, monospace;
+  font-variant-ligatures: none;
+  cursor: text;
+}
+.dr-term__ruler {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+.dr-term__grid {
+  position: relative;
+  user-select: text;
+  transition: opacity 0.2s linear;
+}
+.dr-term.is-ended .dr-term__grid {
+  opacity: 0.45;
+}
+.dr-term__line {
+  height: 19px;
+  overflow: hidden;
+  white-space: pre;
+}
+.dr-term__line > span {
+  display: inline-block;
+  height: 19px;
+  overflow: hidden;
+  vertical-align: top;
+}
+.dr-term .is-bold {
+  font-weight: 700;
+}
+.dr-term .is-dim {
+  opacity: 0.6;
+}
+.dr-term .is-italic {
+  font-style: italic;
+}
+.dr-term .is-underlined {
+  text-decoration: underline;
+}
+.dr-term__cursor {
+  position: absolute;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px var(--text-2);
+  pointer-events: none;
+}
+.dr-term:focus-within .dr-term__cursor {
+  background: rgba(var(--text-rgb), 0.55);
+  box-shadow: none;
+}
+/* Invisible until a word is being composed, with an accent or in Japanese for instance. */
+.dr-term__field,
+.dr-player__field {
+  position: absolute;
+  width: 240px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  overflow: hidden;
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+.dr-term__field[data-composing] {
+  background: var(--bg-3);
+  opacity: 1;
+}
+.dr-term__wait,
+.dr-player__wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font: 14px / 20px var(--font);
+}
+.dr-term__note {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--bg-3);
+  font: 14px / 20px var(--font);
+  cursor: default;
+  animation: dc-rise 0.5s var(--out) backwards;
+}
+.dr-term__note > span {
+  padding-left: 8px;
+}
+
+/* --- Screen --- */
+.dr-screen {
+  gap: 8px;
+}
+.dr-screen__choices {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+.dr-screen .dr-problem {
+  margin-top: 18px;
+  color: var(--danger);
+}
+.dr-player {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.dr-player__stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  background: #000;
+  container-type: size;
+}
+.dr-player__stage canvas {
+  /* As large as the stage allows, on a screen larger than the one of the Mac too. */
+  position: absolute;
+  width: min(100cqw, 100cqh * var(--shape));
+  aspect-ratio: var(--shape);
+  opacity: 0;
+  transition: opacity 0.4s linear;
+}
+.dr-player__stage canvas.is-ready {
+  opacity: 1;
+}
+.dr-player.is-controlled .dr-player__stage canvas {
+  /* The Mac draws its own. */
+  cursor: none;
+  touch-action: none;
+}
+.dr-player__wait {
+  position: relative;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+.dr-player__field {
+  bottom: 0;
+  left: 0;
+}
+.dr-player__hint {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr-player.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+/* On top of the picture, at the edge the user reaches for. */
+.dr-player.is-full .dr-player__tools {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  gap: 16px;
+  min-height: 0;
+  padding: 10px 12px 10px 16px;
+  border: 0;
+  border-radius: 0 0 14px 14px;
+  background: var(--bg-2);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, calc(-100% + 6px));
+  transition: transform 0.45s var(--out) 0.25s;
+  animation: dr-tools 3.2s var(--in-out);
+}
+.dr-player.is-full .dr-player__tools:is(:hover, :focus-within) {
+  transform: translate(-50%, 0);
+  transition-delay: 0s;
+}
+/* Shown for a moment, so that the way out is known. */
+@keyframes dr-tools {
+  0%,
+  80% {
+    transform: translate(-50%, 0);
+  }
+}
+
+/* --- Settings --- */
+.dr-settings {
+  padding: 44px 48px;
+}
+.dr-settings h2 {
+  margin-bottom: 20px;
+}
+.dr-settings dt {
+  font-size: 15px;
+  font-weight: 600;
+}
+.dr-settings dd {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  text-align: right;
+  user-select: text;
+}
+.dr-settings dd.dr-print {
+  font-size: 12px;
+}
+.dr-settings .dm-row__text {
+  max-width: 34em;
+}
+
+/* Above the buttons at the bottom of the pages. */
+.dc-toasts {
+  bottom: 92px;
+}

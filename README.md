@@ -21,6 +21,7 @@ Une petite application pour Windows, à compléter avec les modules de ton choix
 - **Mon PC** : montre les températures, la charge et les vitesses du processeur, de la carte graphique, de la mémoire et des disques. Certaines mesures demandent les droits d’administrateur et le pilote [PawnIO](https://pawnio.eu/), que tu installes toi-même. Les courbes de ventilation existent pour une seule carte mère, l’ASUS TUF GAMING B850-PLUS WIFI.
 - **Composants** : montre ce que contient ton PC et met à jour ses pilotes avec Windows Update, après une copie des anciens. Le BIOS n’est jamais modifié.
 - **Périphériques** : règle la souris Logitech PRO X3 SUPERSTRIKE et le casque ASTRO A50 X sans ouvrir le logiciel de Logitech.
+- **Accès distant** : retrouve ton Mac depuis ton PC, avec ses fichiers, un terminal, son état, son alimentation et son écran. Chez toi, ou de l’extérieur si tu as déjà un WireGuard. Pour voir l’écran, il faut [une petite app sur le Mac](modules/remote/macos/README.md).
 
 ## Installer Dendro
 
@@ -63,6 +64,7 @@ A small app for Windows 10 or 11, 64-bit, that you complete with the modules you
 - **My PC**: shows temperatures and speeds, and sets the fans of one motherboard, the ASUS TUF GAMING B850-PLUS WIFI.
 - **Components**: shows what is inside your PC and updates its drivers through Windows Update.
 - **Devices**: sets up the Logitech PRO X3 SUPERSTRIKE mouse and the ASTRO A50 X headset.
+- **Remote access**: reaches your Mac from your PC: files, terminal, status, power and screen. The screen needs [a small app on the Mac](modules/remote/macos/README.md).
 
 1. **Download** [Dendro-Setup.exe](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe).
 2. **Open it.** Windows will probably say “Windows protected your PC”, because Dendro is not signed with a paid certificate. Click **More info**, then **Run anyway**. Smart App Control, on some Windows 11 computers, blocks Dendro with no way to continue.
@@ -82,7 +84,7 @@ When you close the window, Dendro stays next to the clock. Right-click its icon 
 
 ### Développer
 
-Il faut [Node.js](https://nodejs.org) 24.2 ou plus récent et [Rust](https://rustup.rs), puis `npm ci`. Sous Windows, ajoute les [outils de compilation C++](https://v2.tauri.app/fr/start/prerequisites/#windows).
+Il faut [Node.js](https://nodejs.org) 24.2 ou plus récent et [Rust](https://rustup.rs), puis `npm ci`. Sous Windows, ajoute les [outils de compilation C++](https://v2.tauri.app/fr/start/prerequisites/#windows), et [Go](https://go.dev/dl) pour `npm run build`, qui construit le WireGuard d’Accès distant.
 
 | Commande | Effet |
 | --- | --- |

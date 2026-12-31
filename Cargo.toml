@@ -7,6 +7,7 @@ members = [
   "modules/components/src-tauri",
   "modules/devices/src-tauri",
   "modules/pc/src-tauri",
+  "modules/remote/src-tauri",
   "modules/windows/src-tauri",
 ]
 

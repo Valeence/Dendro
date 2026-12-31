@@ -85,6 +85,8 @@ jobs:
         run: node scripts/ffmpeg.mjs
       - name: Programme des capteurs de Mon PC
         run: node scripts/sensors.mjs
+      - name: WireGuard pour Accès distant
+        run: node scripts/wireguard.mjs
       - name: Version, clé, licences et modules à construire
         run: node scripts/prepare.mjs ${{ github.event_name == 'push' && '--publish' || '' }}
         env:

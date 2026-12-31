@@ -39,6 +39,7 @@ const known: Tab[] = [
   { id: 'pc', fr: 'Mon PC', en: 'My PC' },
   { id: 'components', fr: 'Composants', en: 'Components' },
   { id: 'devices', fr: 'Périphériques', en: 'Devices' },
+  { id: 'remote', fr: 'Accès distant', en: 'Remote access' },
 ];
 const tabs = query.get('tabs')?.split(',');
 
