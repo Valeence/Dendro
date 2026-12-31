@@ -22,15 +22,14 @@ const notes = [
   `Download **Dendro-Setup.exe**, then follow the [README](https://github.com/${repository}#english). An installed Dendro offers this version by itself.`,
 ].join('\n');
 
-const checkDraft = (names) => {
-  const { assets: sent } = find();
-  for (const name of names) {
+/** What the release holds that is not exactly `release/assets`, missing files included. */
+const differences = ({ assets: sent }, names) => {
+  const whole = names.filter((name) => {
     const bytes = readFileSync(join(assets, name));
     const file = sent.find((candidate) => candidate.name === name);
-    const whole = file?.state === 'uploaded' && file.size === bytes.length && file.digest === `sha256:${sha256(bytes)}`;
-    if (!whole) throw Error(`${name} n’est pas arrivé entier. La version reste un brouillon.`);
-  }
-  if (sent.length !== names.length) throw Error('Le brouillon contient un fichier de trop.');
+    return file?.state === 'uploaded' && file.size === bytes.length && file.digest === `sha256:${sha256(bytes)}`;
+  });
+  return [...new Set([...names, ...sent.map(({ name }) => name)])].filter((name) => !whole.includes(name));
 };
 
 /** The addresses that friends and installed copies use. GitHub can take a moment to change them. */
@@ -55,18 +54,23 @@ const checkPublic = async () => {
 };
 
 await main(async () => {
-  const existing = find();
-  if (existing && !existing.draft) throw Error(`${tag} est déjà publiée. Choisis une version plus grande.`);
-  // Left by a run that stopped halfway.
-  if (existing) gh('api', '--method', 'DELETE', `repos/${repository}/releases/${existing.id}`);
   const names = readdirSync(assets);
-  gh(
-    ...['release', 'create', tag, '--repo', repository, '--draft', '--verify-tag'],
-    ...['--title', `Dendro ${version}`, '--notes', notes],
-    ...names.map((name) => join(assets, name)),
-  );
-  checkDraft(names);
-  gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--latest');
+  const existing = find();
+  const isPublic = existing?.draft === false;
+  // The same files are there when only the last check failed: it can be started again.
+  if (isPublic && differences(existing, names).length) throw Error(`${tag} est déjà publiée. Choisis une version plus grande.`);
+  if (!isPublic) {
+    // Left by a run that stopped halfway.
+    if (existing) gh('api', '--method', 'DELETE', `repos/${repository}/releases/${existing.id}`);
+    gh(
+      ...['release', 'create', tag, '--repo', repository, '--draft', '--verify-tag'],
+      ...['--title', `Dendro ${version}`, '--notes', notes],
+      ...names.map((name) => join(assets, name)),
+    );
+    const wrong = differences(find(), names);
+    if (wrong.length) throw Error(`Mal arrivé : ${wrong.join(', ')}. La version reste un brouillon.`);
+    gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--latest');
+  }
   await checkPublic();
   console.log(`https://github.com/${repository}/releases/tag/${tag}`);
 });

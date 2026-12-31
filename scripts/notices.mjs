@@ -33,6 +33,7 @@ const common = () => [
   { name: 'Archivo', licence: 'OFL-1.1', texts: [font('OFL-archivo.txt')] },
   { name: 'Martian Mono', licence: 'OFL-1.1', texts: [font('OFL-martian-mono.txt')] },
   { name: 'Microsoft WebView2 SDK', licence: 'BSD-3-Clause', texts: [licence('webview2-sdk.txt')] },
+  { name: 'Rust', licence: 'MIT OR Apache-2.0', texts: [licence('rust.txt')] },
 ];
 
 const programs = {
@@ -45,7 +46,11 @@ const programs = {
     files: () => [
       ...common(),
       { name: 'Tesseract et ses données', licence: 'Apache-2.0', texts: [licence('tesseract-core.txt')] },
+      { name: 'Emscripten (Tesseract)', licence: 'MIT OR NCSA', texts: [licence('emscripten.txt')] },
+      // Already inside a file of Tesseract.js, where `package.json` does not show them.
+      { name: 'buffer 6.0.3, base64-js 1.5.1, ieee754 1.2.1 (Tesseract.js)', licence: 'MIT, BSD-3-Clause', texts: [licence('tesseract-worker.txt')] },
       { name: 'zlib 1.4 (FFmpeg)', licence: 'Zlib', texts: [licence('zlib.txt')] },
+      { name: 'MinGW-w64 11.0.1 (FFmpeg)', licence: 'ZPL-2.1 et autres', texts: [licence('mingw-w64-runtime.txt')] },
     ],
     note: [
       'ffmpeg.exe est FFmpeg 9.1, un programme séparé compilé avec x264 et zlib, sous GPL-3.0-or-later.',

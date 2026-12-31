@@ -86,7 +86,7 @@ await main(async () => {
   }
   writeJson(join(output, 'tauri.json'), {
     bundle: {
-      // `package.mjs` signs, so the key is never within reach of what builds the programs.
+      // `package.mjs` signs afterwards: the steps that build are not given the key.
       createUpdaterArtifacts: false,
       resources: { '../LICENSE': 'LICENSE.txt', '../release/notices/dendro.txt': 'Notices.txt' },
     },
