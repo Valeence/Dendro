@@ -1,0 +1,315 @@
+/* The readings on the left, and the chosen one or the curve of a fan on the right. */
+
+/* --- Left column --- */
+.dp-list {
+  flex: 1;
+  min-height: 0;
+  margin: 18px -8px 0;
+  padding: 0 8px 12px;
+  overflow: auto;
+}
+.dp-item {
+  min-height: 58px;
+}
+.dp-item--fan {
+  min-height: 46px;
+}
+.dp-value {
+  flex: none;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+.dp-item .dp-value small,
+.dp-value small {
+  display: inline;
+  margin-left: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.dp-item--fan .dp-value {
+  font-size: 16px;
+}
+.dp-quiet {
+  padding: 10px 12px;
+  color: var(--text-2);
+}
+.dp-offer {
+  flex: none;
+  margin: 0 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  line-height: 20px;
+}
+.dp-offer .dc-btn {
+  width: 100%;
+}
+.dp-offer .dc-btn + p {
+  margin-top: 10px;
+}
+
+/* --- Right side --- */
+.dp-view {
+  padding: 40px 40px 24px;
+}
+.dp-view > * {
+  animation: dc-rise 0.6s var(--out) backwards;
+}
+.dp-view > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.dp-view > :nth-child(n + 3) {
+  animation-delay: 0.08s;
+}
+.dp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 48px;
+}
+.dp-head > :first-child {
+  min-width: 0;
+}
+.dp-head p {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp-giant {
+  margin: 28px 0 20px -5px;
+  font-size: 112px;
+  font-weight: 500;
+  line-height: 104px;
+  letter-spacing: -0.045em;
+}
+.dp-giant small {
+  margin-left: 12px;
+  color: var(--text-2);
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.dp-none {
+  padding: 48px 0;
+}
+.dp-tip {
+  max-width: 40em;
+  margin-top: 24px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.dp-stats {
+  display: flex;
+  gap: 56px;
+  margin: 28px 0 0;
+}
+.dp-stats dt {
+  color: var(--text-2);
+  line-height: 20px;
+}
+.dp-stats dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 26px;
+  letter-spacing: -0.015em;
+}
+.dp-space {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(var(--text-rgb), 0.1);
+}
+.dp-space::before {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--text);
+  transform: translateX(calc((var(--share) - 1) * 100%));
+  content: "";
+}
+
+/* --- Graphs --- */
+.dp-history,
+.dp-curve {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.dp-grid {
+  stroke: var(--line);
+}
+.dp-tick {
+  fill: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dp-line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dp-live {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.dp-drawn {
+  animation: dp-draw 1.1s var(--out) 0.1s backwards;
+}
+@keyframes dp-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* --- Curve --- */
+.dp-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  cursor: text;
+}
+.dp-name input {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: -8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  outline: none;
+  background: none;
+  color: var(--text);
+  field-sizing: content;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.015em;
+}
+.dp-name input::placeholder {
+  color: var(--text);
+  opacity: 1;
+}
+.dp-name:hover {
+  color: var(--text);
+}
+.dp-name input:focus {
+  background: rgba(var(--text-rgb), 0.08);
+}
+.dp-name input:focus::placeholder {
+  color: var(--text-3);
+}
+.dp-speed {
+  display: flex;
+  flex: none;
+  gap: 24px;
+}
+.dp-bar {
+  margin: 14px 0 18px;
+}
+.dp-curve {
+  touch-action: none;
+}
+.dp-curve .dp-line {
+  stroke: var(--text-2);
+  transition:
+    d 0.45s var(--out),
+    stroke 0.3s;
+}
+.dp-curve.is-live .dp-line {
+  stroke: var(--text);
+}
+.dp-below {
+  fill: rgba(var(--text-rgb), 0.035);
+}
+.dp-now {
+  transition: transform 0.8s var(--out);
+}
+.dp-now line {
+  stroke: rgba(var(--accent-rgb), 0.6);
+}
+.dp-now text {
+  fill: var(--accent-hi);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dp-curve .dp-live {
+  transition:
+    cx 0.8s var(--out),
+    cy 0.45s var(--out);
+}
+.dp-point {
+  outline: none;
+  cursor: ns-resize;
+  transition: transform 0.45s var(--out);
+}
+.dp-point__area {
+  fill: transparent;
+}
+.dp-point__dot {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 3;
+  transition: r 0.25s var(--spring);
+}
+.dp-point:hover .dp-point__dot,
+.dp-point.is-held .dp-point__dot {
+  r: 9px;
+}
+.dp-point:focus-visible .dp-point__dot {
+  stroke: var(--accent);
+}
+.dp-point text {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.dp-point.is-fixed,
+.dp-curve.is-off .dp-point {
+  cursor: default;
+}
+.dp-point.is-fixed .dp-point__dot {
+  r: 4px;
+  fill: var(--text-2);
+}
+.dp-curve.is-off .dp-point,
+.dp-curve.is-off .dp-line {
+  opacity: 0.4;
+}
+/* While a point is held, everything follows the hand. */
+.dp-curve.is-held {
+  cursor: ns-resize;
+}
+.dp-curve.is-held :is(.dp-line, .dp-point, .dp-live) {
+  transition: none;
+}
+.dp-choices {
+  display: flex;
+  gap: 32px;
+  margin-top: 18px;
+}
+.dp-status {
+  margin-left: 8px;
+  color: var(--text-2);
+}

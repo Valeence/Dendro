@@ -1,0 +1,17 @@
+{
+  "id": "pc",
+  "version": "1.0.0",
+  "protocol": 1,
+  "exe": "DendroPC.exe",
+  "fr": {
+    "title": "Mon PC",
+    "tag": "Températures et ventilateurs",
+    "body": "Vois d’un coup d’œil les températures et la charge de ton PC. Sur les cartes mères reconnues, règle aussi les ventilateurs et la pompe avec une courbe."
+  },
+  "en": {
+    "title": "My PC",
+    "tag": "Temperatures and fans",
+    "body": "See the temperatures and the load of your PC at a glance. On recognised motherboards, also set the fans and the pump with a curve."
+  },
+  "tray": []
+}

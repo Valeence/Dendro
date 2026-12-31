@@ -1,0 +1,5 @@
+Copyright (C) LibreHardwareMonitor and Contributors.
+Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
+Copyright (C) Florian K. (Blacktempel)
+Copyright (C) 2020 Wilken Gottwalt<wilken.gottwalt@posteo.net>
+Copyright (C) 2024 demorfi<demorfi@gmail.com>

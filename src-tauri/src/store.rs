@@ -301,6 +301,7 @@ mod tests {
         for (id, text) in [
             ("capture", include_str!("../../modules/capture/module.json")),
             ("windows", include_str!("../../modules/windows/module.json")),
+            ("pc", include_str!("../../modules/pc/module.json")),
         ] {
             let manifest: Manifest = serde_json::from_str(text).unwrap();
             assert_eq!(manifest.id, id);

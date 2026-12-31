@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["link", "src-tauri", "modules/capture/src-tauri", "modules/windows/src-tauri"]
+members = [
+  "link",
+  "src-tauri",
+  "modules/capture/src-tauri",
+  "modules/pc/src-tauri",
+  "modules/windows/src-tauri",
+]
 
 [workspace.dependencies]
 dendro-link = { path = "link" }

@@ -83,6 +83,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: FFmpeg
         run: node scripts/ffmpeg.mjs
+      - name: Programme des capteurs de Mon PC
+        run: node scripts/sensors.mjs
       - name: Version, clé, licences et modules à construire
         run: node scripts/prepare.mjs ${{ github.event_name == 'push' && '--publish' || '' }}
         env:

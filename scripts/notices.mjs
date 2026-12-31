@@ -58,6 +58,46 @@ const programs = {
       `Sources : ${published(ffmpegTag, 'ffmpeg-9.1-sources.tar.gz')}`,
     ],
   },
+  pc: {
+    title: 'DENDRO MON PC',
+    crate: 'dendro-pc',
+    pages: ['modules/pc/src', 'shared'],
+    files: () => [
+      ...common(),
+      { name: 'LibreHardwareMonitorLib 0.9.6', licence: 'MPL-2.0', texts: [licence('librehardwaremonitor.txt'), licence('mpl-2.0.txt')] },
+      {
+        name: 'BlackSharp.Core 1.0.7, DiskInfoToolkit 1.1.2, RAMSPDToolkit-NDD 1.4.2',
+        licence: 'MPL-2.0',
+        texts: [licence('blacktempel.txt'), licence('mpl-2.0.txt')],
+      },
+      { name: 'CrystalDiskInfo (DiskInfoToolkit)', licence: 'MIT', texts: [licence('crystaldiskinfo.txt')] },
+      { name: 'pci.ids, usb.ids (DiskInfoToolkit)', licence: 'BSD-3-Clause', texts: [licence('hardware-ids.txt')] },
+      { name: 'HidSharp 2.6.4', licence: 'Apache-2.0', texts: [licence('hidsharp.txt'), licence('apache-2.0.txt')] },
+      {
+        name: 'System.Buffers 4.6.1, System.Memory 4.6.3, System.Numerics.Vectors 4.6.1, System.Runtime.CompilerServices.Unsafe 6.1.2',
+        licence: 'MIT',
+        texts: [licence('dotnet.txt')],
+      },
+      {
+        name: 'PawnIO.Modules 0.2.2 (LibreHardwareMonitorLib)',
+        licence: 'LGPL-2.1-or-later, 0BSD',
+        texts: [licence('pawnio-modules.txt'), licence('lgpl-2.1.txt')],
+      },
+    ],
+    note: [
+      'DendroPCSensors.exe contient les bibliothèques de LibreHardwareMonitor 0.9.6, sans modification.',
+      'DendroPCSensors.exe contains the libraries of LibreHardwareMonitor 0.9.6, unmodified.',
+      'Le pilote PawnIO n’est pas fourni. / The PawnIO driver is not included.',
+      '',
+      'Sources :',
+      `https://github.com/${repository}/tree/main/modules/pc/helper`,
+      'https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/archive/3d331e3370efb858411f19511373eff65a218701.zip',
+      'https://github.com/Blacktempel/BlackSharp/archive/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0.zip',
+      'https://github.com/Blacktempel/DiskInfoToolkit/archive/25319eae5781e75bcf141e844ceab2afe94d40ea.zip',
+      'https://github.com/Blacktempel/RAMSPDToolkit/archive/3b47b960e0830fef344624ad5e389675d5f0a1ce.zip',
+      'https://github.com/namazso/PawnIO.Modules/archive/refs/tags/0.2.2.zip',
+    ],
+  },
   windows: { title: 'DENDRO FENÊTRES', crate: 'dendro-windows', pages: ['modules/windows/src', 'shared'], files: common },
 };
 

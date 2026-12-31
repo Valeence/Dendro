@@ -36,6 +36,7 @@ const query = new URLSearchParams(typeof location === 'undefined' ? '' : locatio
 const known: Tab[] = [
   { id: 'capture', fr: 'Capture', en: 'Capture' },
   { id: 'windows', fr: 'Fenêtres', en: 'Windows' },
+  { id: 'pc', fr: 'Mon PC', en: 'My PC' },
 ];
 const tabs = query.get('tabs')?.split(',');
 

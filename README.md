@@ -18,6 +18,7 @@ Une petite application pour Windows, à compléter avec les modules de ton choix
 
 - **Capture** : capture ou filme une zone ou tout l’écran, annote, monte tes vidéos, exporte en GIF, compresse et retrouve une image grâce au texte qu’elle contient. Tes fichiers restent sur ton ordinateur, sauf si tu choisis Google Drive, Discord ou Dendro Studios.
 - **Fenêtres** : donne à chaque application la largeur et la place que tu veux, avec ou sans bordures, à la demande ou dès qu’elle passe au premier plan. Pratique sur un écran large.
+- **Mon PC** : montre les températures, la charge et les vitesses du processeur, de la carte graphique, de la mémoire et des disques. Certaines mesures demandent les droits d’administrateur et le pilote [PawnIO](https://pawnio.eu/), que tu installes toi-même. Les courbes de ventilation existent pour une seule carte mère, l’ASUS TUF GAMING B850-PLUS WIFI.
 
 ## Installer Dendro
 
@@ -53,7 +54,7 @@ Sur certains PC sous Windows 11, le **Contrôle intelligent des applications** (
 
 ## English
 
-A small app for Windows 10 or 11, 64-bit, that you complete with the modules you choose. It comes without any module and also dims your screens. Available modules: **Capture**, for screenshots, recordings and GIFs, with editing and text search, and **Windows**, which gives each app the width and the place you want.
+A small app for Windows 10 or 11, 64-bit, that you complete with the modules you choose. It comes without any module and also dims your screens. Available modules: **Capture**, for screenshots, recordings and GIFs, with editing and text search, **Windows**, which gives each app the width and the place you want, and **My PC**, which shows temperatures and speeds, and sets the fans of one motherboard, the ASUS TUF GAMING B850-PLUS WIFI.
 
 1. **Download** [Dendro-Setup.exe](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe).
 2. **Open it.** Windows will probably say “Windows protected your PC”, because Dendro is not signed with a paid certificate. Click **More info**, then **Run anyway**. Smart App Control, on some Windows 11 computers, blocks Dendro with no way to continue.
@@ -66,7 +67,7 @@ When you close the window, Dendro stays next to the clock. Right-click its icon 
 | Dossier | Contenu |
 | --- | --- |
 | `src`, `src-tauri` | Dendro : la page et le programme |
-| `modules/capture`, `modules/windows` | Les modules : des programmes à part, que Dendro télécharge et ouvre |
+| `modules/capture`, `modules/windows`, `modules/pc` | Les modules : des programmes à part, que Dendro télécharge et ouvre |
 | `link` | Ce que Dendro et ses modules se disent |
 | `shared` | Ce que leurs pages ont en commun |
 | `scripts` | Construction, vérification et publication |

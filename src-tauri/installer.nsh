@@ -23,6 +23,7 @@
     ${If} $DeleteAppDataCheckboxState = 1
       !insertmacro REMOVE_MODULE_DATA capture
       !insertmacro REMOVE_MODULE_DATA windows
+      !insertmacro REMOVE_MODULE_DATA pc
     ${EndIf}
     RMDir "$LOCALAPPDATA\${BUNDLEID}"
   ${EndIf}

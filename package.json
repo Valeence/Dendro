@@ -11,7 +11,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && node --test scripts/tests/*.test.mjs modules/capture/tests/*.test.mjs && cargo test --workspace --locked",
-    "build": "node scripts/ffmpeg.mjs && node scripts/prepare.mjs && npm run build:modules && npm run build:hub && node scripts/package.mjs",
+    "build": "node scripts/ffmpeg.mjs && node scripts/sensors.mjs && node scripts/prepare.mjs && npm run build:modules && npm run build:hub && node scripts/package.mjs",
     "build:hub": "tauri build --config release/tauri.json",
     "build:modules": "node scripts/modules.mjs",
     "build:web": "vite build",

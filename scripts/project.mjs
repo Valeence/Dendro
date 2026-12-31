@@ -17,6 +17,7 @@ export const trialKey = join(output, 'trial.key');
 /** The modules published with Dendro, and the files that travel with their program. */
 export const modules = [
   { id: 'capture', crate: 'dendro-capture', extra: ['ffmpeg.exe'] },
+  { id: 'pc', crate: 'dendro-pc', extra: ['DendroPCSensors.exe'] },
   { id: 'windows', crate: 'dendro-windows', extra: [] },
 ];
 
