@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { isGreater, isVersion, protocol, readVersion, root, versionFiles, writeVersion } from '../project.mjs';
+import { isGreater, isVersion, modules, protocol, readVersion, root, versionFiles, writeVersion } from '../project.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'dendro-release-'));
 after(() => {
@@ -21,7 +21,7 @@ const copy = (name) => {
     cpSync(join(root, file), join(target, file));
   }
   writeVersion('dendro', '1.0.0', target);
-  writeVersion('capture', '1.0.0', target);
+  for (const { id } of modules) writeVersion(id, '1.0.0', target);
   return target;
 };
 
@@ -45,9 +45,10 @@ test('a version is written everywhere, and only for what it concerns', () => {
 
   const lines = (base, file) => readFileSync(join(base, file), 'utf8').split('\n');
   const reference = copy('reference');
-  const changed = versionFiles.map((file) => {
+  const changed = versionFiles.flatMap((file) => {
     const before = lines(reference, file);
-    return [file, lines(target, file).filter((line, index) => line !== before[index]).length];
+    const count = lines(target, file).filter((line, index) => line !== before[index]).length;
+    return count ? [[file, count]] : [];
   });
   assert.deepEqual(Object.fromEntries(changed), {
     'package.json': 1,
@@ -61,6 +62,19 @@ test('a version is written everywhere, and only for what it concerns', () => {
   const forgotten = join(target, 'src-tauri/Cargo.toml');
   writeFileSync(forgotten, readFileSync(forgotten, 'utf8').replace('3.4.5', '3.4.4'));
   assert.throws(() => readVersion('dendro', target), /Versions différentes/);
+});
+
+test('a module is known wherever its name is needed', () => {
+  const folders = readdirSync(join(root, 'modules'), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  assert.deepEqual(folders.map(({ name }) => name).sort(), modules.map(({ id }) => id).sort());
+  const read = (file) => readFileSync(join(root, file), 'utf8');
+  for (const { id } of modules) {
+    assert.match(read('Cargo.toml'), new RegExp(`"modules/${id}/src-tauri"`));
+    assert.match(read('src-tauri/installer.nsh'), new RegExp(`REMOVE_MODULE_DATA ${id}\\b`));
+    assert.match(read('src-tauri/src/store.rs'), new RegExp(`modules/${id}/module\\.json`));
+    assert.match(read('README.md'), new RegExp(`modules/${id}\\b`));
+    assert.match(read('shared/lib/hub.ts'), new RegExp(`id: '${id}'`));
+  }
 });
 
 test('a release is checked, committed, tagged and sent, or leaves nothing behind', () => {
@@ -104,7 +118,6 @@ test('a release is checked, committed, tagged and sent, or leaves nothing behind
 
   // A module must follow when the link changes.
   const link = join(work, 'link/src/lib.rs');
-  const manifest = join(work, 'modules/capture/module.json');
   const next = protocol(work) + 1;
   writeFileSync(link, readFileSync(link, 'utf8').replace(/PROTOCOL: u32 = \d+/, `PROTOCOL: u32 = ${next}`));
   assert.match(release('1.0.2', '--yes').text, /pas enregistrés/);
@@ -112,13 +125,17 @@ test('a release is checked, committed, tagged and sent, or leaves nothing behind
   assert.match(release('1.0.2', '--yes').text, /pas identique/);
   git('push', '--quiet', 'origin', 'main');
   assert.match(release('1.0.2', '--yes').text, /protocole/);
-  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/"protocol": \d+/, `"protocol": ${next}`));
+  for (const { id } of modules) {
+    const manifest = join(work, `modules/${id}/module.json`);
+    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/"protocol": \d+/, `"protocol": ${next}`));
+  }
   save('push');
   assert.match(release('1.0.2', '--yes').text, /Ajoute --capture/);
 
+  const all = modules.flatMap(({ id }) => [`--${id}`, '1.2.0']);
   const start = git('rev-parse', 'HEAD');
   writeFileSync(join(remote, 'hooks/pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  assert.match(release('1.0.2', '--capture', '1.2.0', '--yes').text, /tout est revenu comme avant/);
+  assert.match(release('1.0.2', ...all, '--yes').text, /tout est revenu comme avant/);
   assert.equal(git('rev-parse', 'HEAD'), start);
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(git('tag', '--list', 'v1.0.2'), '');

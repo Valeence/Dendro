@@ -5,9 +5,9 @@
   "identifier": "com.dendrostudios.dendro.capture",
   "mainBinaryName": "DendroCapture",
   "build": {
-    "beforeDevCommand": "npm --prefix ../.. run dev:capture",
+    "beforeDevCommand": "npm --prefix ../.. run dev -- --config modules/capture/vite.config.ts",
     "devUrl": "http://localhost:1421",
-    "beforeBuildCommand": "npm --prefix ../.. run build:capture:web",
+    "beforeBuildCommand": "npm --prefix ../.. run build:web -- --config modules/capture/vite.config.ts",
     "frontendDist": "../dist"
   },
   "app": {

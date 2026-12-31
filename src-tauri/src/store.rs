@@ -297,12 +297,16 @@ mod tests {
     }
 
     #[test]
-    fn capture_describes_itself_as_expected() {
-        let manifest: Manifest =
-            serde_json::from_str(include_str!("../../modules/capture/module.json")).unwrap();
-        assert!(manifest.is_sound());
-        assert_eq!(manifest.protocol, dendro_link::PROTOCOL);
-        assert_eq!(manifest.tray.len(), 4);
+    fn modules_describe_themselves_as_expected() {
+        for (id, text) in [
+            ("capture", include_str!("../../modules/capture/module.json")),
+            ("windows", include_str!("../../modules/windows/module.json")),
+        ] {
+            let manifest: Manifest = serde_json::from_str(text).unwrap();
+            assert_eq!(manifest.id, id);
+            assert!(manifest.is_sound());
+            assert_eq!(manifest.protocol, dendro_link::PROTOCOL);
+        }
     }
 
     #[test]

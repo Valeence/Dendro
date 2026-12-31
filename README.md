@@ -17,6 +17,7 @@ Une petite application pour Windows, à compléter avec les modules de ton choix
 ## Les modules
 
 - **Capture** : capture ou filme une zone ou tout l’écran, annote, monte tes vidéos, exporte en GIF, compresse et retrouve une image grâce au texte qu’elle contient. Tes fichiers restent sur ton ordinateur, sauf si tu choisis Google Drive, Discord ou Dendro Studios.
+- **Fenêtres** : donne à chaque application la largeur et la place que tu veux, avec ou sans bordures, à la demande ou dès qu’elle passe au premier plan. Pratique sur un écran large.
 
 ## Installer Dendro
 
@@ -34,7 +35,7 @@ Sur certains PC sous Windows 11, le **Contrôle intelligent des applications** (
 
 **Où est passée la fenêtre ?** Quand tu la fermes, Dendro reste ouvert près de l’horloge. Clique sur son icône pour le retrouver, si besoin derrière la petite flèche **^**. Pour le quitter, fais un clic droit sur l’icône, puis **Quitter Dendro**.
 
-**Les raccourcis de Capture** fonctionnent partout, et tu peux les changer :
+**Les raccourcis** fonctionnent partout. Ceux de Capture se changent dans ses réglages :
 
 | Raccourci | Action |
 | --- | --- |
@@ -42,6 +43,7 @@ Sur certains PC sous Windows 11, le **Contrôle intelligent des applications** (
 | `Alt+Shift+5` | Capturer l’écran |
 | `Ctrl+Alt+V` | Filmer une zone |
 | `Alt+Shift+6` | Filmer l’écran |
+| `Ctrl+Alt+F` | Placer la fenêtre active avec Fenêtres, ou la rétablir |
 
 **Mettre à jour.** Dendro cherche lui-même les nouvelles versions. Ouvre **Mises à jour**, puis clique sur **Mettre à jour**, ou sur **Tout mettre à jour** s’il y en a plusieurs.
 
@@ -51,7 +53,7 @@ Sur certains PC sous Windows 11, le **Contrôle intelligent des applications** (
 
 ## English
 
-A small app for Windows 10 or 11, 64-bit, that you complete with the modules you choose. It comes without any module and also dims your screens. Available module: **Capture**, for screenshots, recordings and GIFs, with editing and text search.
+A small app for Windows 10 or 11, 64-bit, that you complete with the modules you choose. It comes without any module and also dims your screens. Available modules: **Capture**, for screenshots, recordings and GIFs, with editing and text search, and **Windows**, which gives each app the width and the place you want.
 
 1. **Download** [Dendro-Setup.exe](https://github.com/Valeence/Dendro/releases/latest/download/Dendro-Setup.exe).
 2. **Open it.** Windows will probably say “Windows protected your PC”, because Dendro is not signed with a paid certificate. Click **More info**, then **Run anyway**. Smart App Control, on some Windows 11 computers, blocks Dendro with no way to continue.
@@ -64,7 +66,7 @@ When you close the window, Dendro stays next to the clock. Right-click its icon 
 | Dossier | Contenu |
 | --- | --- |
 | `src`, `src-tauri` | Dendro : la page et le programme |
-| `modules/capture` | Capture, un programme à part que Dendro télécharge et ouvre |
+| `modules/capture`, `modules/windows` | Les modules : des programmes à part, que Dendro télécharge et ouvre |
 | `link` | Ce que Dendro et ses modules se disent |
 | `shared` | Ce que leurs pages ont en commun |
 | `scripts` | Construction, vérification et publication |
@@ -75,7 +77,8 @@ Il faut [Node.js](https://nodejs.org) 24.2 ou plus récent et [Rust](https://rus
 
 | Commande | Effet |
 | --- | --- |
-| `npm run dev`, `npm run dev:capture` | Prépare une page seule, à ouvrir dans le navigateur, même sur Mac |
+| `npm run dev` | Prépare la page de Dendro, à ouvrir dans le navigateur, même sur Mac |
+| `npm run dev -- --config modules/capture/vite.config.ts` | Pareil pour la page d’un module |
 | `npx tauri dev` | Lance Dendro sous Windows |
 | `npm test` | Vérifie les types et lance tous les tests |
 | `npm run build` | Construit tout dans `release` sous Windows, avec une clé d’essai |
@@ -101,8 +104,8 @@ npm run release -- 1.0.1 --capture 1.0.1     # publie aussi une nouvelle version
 
 La commande écrit les versions, crée le commit et le tag, puis les envoie. GitHub construit, essaie et publie : personne ne voit la nouvelle version avant que l’essai ait réussi. Si une étape échoue à cause de GitHub, relance-la avec **Re-run failed jobs**. Si le code est en cause, corrige-le et publie un numéro plus grand.
 
-Sans `--capture`, les amis gardent le Capture qu’ils ont, et la commande signale les changements qui ne seront pas publiés. Ne supprime pas une ancienne version : la dernière peut encore utiliser son fichier `capture-….zip`.
+Chaque module a son option, comme `--windows`. Sans elle, les amis gardent le module qu’ils ont, et la commande signale les changements qui ne seront pas publiés. Ne supprime pas une ancienne version : la dernière peut encore utiliser son fichier `capture-….zip`.
 
 ## Licence
 
-Dendro et Capture sont distribués sous [GPL-3.0](LICENSE). Les bibliothèques, polices et programmes qu’ils contiennent gardent leur propre licence, reprise dans le fichier `Notices.txt` installé avec chacun d’eux. FFmpeg et ses sources sont disponibles [ici](https://github.com/Valeence/Dendro/releases/tag/ffmpeg-9.1-win64-1).
+Dendro et ses modules sont distribués sous [GPL-3.0](LICENSE). Les bibliothèques, polices et programmes qu’ils contiennent gardent leur propre licence, reprise dans le fichier `Notices.txt` installé avec chacun d’eux. FFmpeg et ses sources sont disponibles [ici](https://github.com/Valeence/Dendro/releases/tag/ffmpeg-9.1-win64-1).

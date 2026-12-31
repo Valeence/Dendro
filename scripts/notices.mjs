@@ -58,6 +58,7 @@ const programs = {
       `Sources : ${published(ffmpegTag, 'ffmpeg-9.1-sources.tar.gz')}`,
     ],
   },
+  windows: { title: 'DENDRO FENÊTRES', crate: 'dendro-windows', pages: ['modules/windows/src', 'shared'], files: common },
 };
 
 const licenceTexts = (folder, name, terms) => {

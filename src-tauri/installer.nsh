@@ -1,3 +1,9 @@
+; The settings of a module are in a folder of its own.
+!macro REMOVE_MODULE_DATA ID
+  RMDir /r "$LOCALAPPDATA\${BUNDLEID}.${ID}"
+  RMDir /r "$APPDATA\${BUNDLEID}.${ID}"
+!macroend
+
 ; Modules are installed by Dendro, outside its own folder, so the uninstaller has to be told.
 ; An installer that replaces an older version runs the uninstaller from its folder: keep them then.
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -15,8 +21,8 @@
       IntOp $R7 $R7 + 1
     ${LoopUntil} $R7 >= 12
     ${If} $DeleteAppDataCheckboxState = 1
-      RMDir /r "$LOCALAPPDATA\${BUNDLEID}.capture"
-      RMDir /r "$APPDATA\${BUNDLEID}.capture"
+      !insertmacro REMOVE_MODULE_DATA capture
+      !insertmacro REMOVE_MODULE_DATA windows
     ${EndIf}
     RMDir "$LOCALAPPDATA\${BUNDLEID}"
   ${EndIf}

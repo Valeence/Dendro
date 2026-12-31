@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { listen } from '@tauri-apps/api/event';
 import { IconWarning } from '@dendro/components/icons';
 import { BusyCube, Dialog, HoverRow, RollingCube, Toasts, cx, useRetained } from '@dendro/components/ui';
-import { hub } from '@dendro/lib/hub';
+import { hub, usePresence } from '@dendro/lib/hub';
 import { useController, type Controller } from './controller';
 import { I18nProvider, useI18n } from './lib/i18n';
 import type { MessageKey } from './lib/locales/en';
@@ -105,35 +103,6 @@ const DisplayPickerDialog = ({ ctrl }: { ctrl: Controller }) => {
       )}
     </Dialog>
   );
-};
-
-/**
- * Whether the window is on screen. The page is mounted again when it comes back, so its entrance
- * plays, and a video stops when it leaves.
- */
-const usePresence = (onLeave: () => void) => {
-  const [present, setPresent] = useState(!isTauri);
-  const leave = useRef(onLeave);
-  leave.current = onLeave;
-  useEffect(() => {
-    if (!isTauri) return undefined;
-    const events = [
-      listen('hub-leave', () => {
-        leave.current();
-        setPresent(false);
-      }),
-      // At once, so the page is there when the bar lets it in.
-      listen('hub-arrive', () => flushSync(() => setPresent(true))),
-    ];
-    // As in `useArrivals`, never leave a visible window empty.
-    const onFocus = () => window.setTimeout(() => setPresent(true), 250);
-    window.addEventListener('focus', onFocus);
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      events.forEach((event) => void event.then((stop) => stop()).catch(() => undefined));
-    };
-  }, []);
-  return present;
 };
 
 const Shell = ({ ctrl }: { ctrl: Controller }) => {

@@ -15,7 +15,10 @@ export const output = join(root, 'release');
 export const trialKey = join(output, 'trial.key');
 
 /** The modules published with Dendro, and the files that travel with their program. */
-export const modules = [{ id: 'capture', crate: 'dendro-capture', extra: ['ffmpeg.exe'] }];
+export const modules = [
+  { id: 'capture', crate: 'dendro-capture', extra: ['ffmpeg.exe'] },
+  { id: 'windows', crate: 'dendro-windows', extra: [] },
+];
 
 /** The release that offers `ffmpeg.exe` and its sources. */
 export const ffmpegTag = 'ffmpeg-9.1-win64-1';

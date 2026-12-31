@@ -1,10 +1,11 @@
 // Runs before the programs are built. Writes in `release/` the licences they ship, the
-// configuration they are built with and `plan.json`, which tells `package.mjs` what is published.
+// configuration they are built with and `plan.json`, which tells `modules.mjs` and `package.mjs`
+// what is published.
 //
 // With `--publish`, on GitHub, it also checks the tag and the signing key, and finds the modules
 // that have not changed. Without it, the result is a trial: it carries a key made on the spot,
 // so its signatures are checked like the real ones but no installed Dendro would accept it.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { check, unchanged } from './feed.mjs';
@@ -95,6 +96,5 @@ await main(async () => {
   writeJson(join(output, 'plan.json'), { publish, reused });
 
   const build = modules.map(({ id }) => id).filter((id) => !reused.some((entry) => entry.id === id));
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `modules=${JSON.stringify(build)}\n`);
   console.log(`Dendro ${version} · ${publish ? 'publication' : 'essai'} · à construire : ${build.join(', ') || 'aucun module'}`);
 });

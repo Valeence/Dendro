@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bar } from '@dendro/components/Bar';
+import { ErrorBoundary } from '@dendro/components/ErrorBoundary';
 import { hub, useHub } from '@dendro/lib/hub';
 import { CaptureModule } from './App';
 import { RecordingControls } from './windows/RecordingControls';
@@ -31,39 +32,13 @@ const Page = () => {
   );
 };
 
-/** Shows a plain message instead of an empty window when the page cannot be drawn. */
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
-  state: { error: Error | null } = { error: null };
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  componentDidCatch() {
-    // Dendro shows the window only once the page says it is ready.
-    if (!controls) hub.ready();
-  }
-
-  render() {
-    const { error } = this.state;
-    if (!error) return this.props.children;
-    const fr = document.documentElement.lang !== 'en';
-    return (
-      <div className="dc-booterror">
-        <div>
-          <h1>{fr ? 'Capture n’a pas pu s’afficher' : 'Capture could not be displayed'}</h1>
-          <p>
-            {fr
-              ? 'Quitte Dendro depuis son icône près de l’horloge, puis ouvre-le à nouveau. Tes captures sont intactes.'
-              : 'Quit Dendro from its icon next to the clock, then open it again. Your captures are safe.'}
-          </p>
-          <small>{error.message}</small>
-        </div>
-      </div>
-    );
-  }
-}
-
 createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary>{controls ? <RecordingControls /> : <Page />}</ErrorBoundary>,
+  <ErrorBoundary
+    name={{ fr: 'Capture', en: 'Capture' }}
+    note={{ fr: 'Tes captures sont intactes.', en: 'Your captures are safe.' }}
+    // Dendro shows the window only once the page says it is ready.
+    onError={() => !controls && hub.ready()}
+  >
+    {controls ? <RecordingControls /> : <Page />}
+  </ErrorBoundary>,
 );

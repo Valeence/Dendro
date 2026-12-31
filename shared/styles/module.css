@@ -1,0 +1,168 @@
+/* What the pages of the modules have in common: a column on the left, its details on the right, and
+   quiet rows. */
+
+/* --- Page --- */
+.dm-page {
+  position: relative;
+  height: 100%;
+}
+.dm-page h1 {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 34px;
+  letter-spacing: -0.022em;
+}
+.dm-page h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.015em;
+}
+.dm-lead {
+  max-width: 34em;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.dm-split {
+  display: grid;
+  grid-template-columns: 372px minmax(0, 1fr);
+}
+.dm-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 40px 20px 24px 32px;
+}
+.dm-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+}
+.dm-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.dm-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 76px;
+  padding: 16px 40px;
+  border-top: 1px solid var(--line);
+}
+.dm-foot__space {
+  flex: 1;
+}
+
+/* --- Choices --- */
+/* The name of a group in the left column. */
+.dm-page .dm-group {
+  padding: 18px 12px 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+.dm-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  transition: background-color 0.25s var(--snap);
+  animation: dc-rise 0.7s var(--out) calc(0.05s + min(var(--i, 0), 12) * 0.035s) backwards;
+}
+.dm-item:hover {
+  background: rgba(var(--text-rgb), 0.05);
+}
+.dm-item[aria-current="true"] {
+  background: rgba(var(--text-rgb), 0.1);
+}
+.dm-item:focus-visible {
+  outline-offset: -2px;
+  border-radius: 9px;
+}
+.dm-item__text {
+  flex: 1;
+  min-width: 0;
+}
+.dm-item strong,
+.dm-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-item strong {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.dm-item small {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* --- Rows --- */
+.dm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 60px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.dm-row__text {
+  min-width: 0;
+}
+.dm-row strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.dm-row small {
+  display: block;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* --- Parts that open --- */
+.dm-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.55s var(--out),
+    visibility 0s 0.3s;
+}
+.dm-fold > div {
+  min-height: 0;
+  /* Room for the focus rings, which would be cut on the sides. */
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+.dm-fold.is-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.dm-fold.is-open > div {
+  opacity: 1;
+}

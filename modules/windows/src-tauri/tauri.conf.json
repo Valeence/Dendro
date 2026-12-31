@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dendro Windows",
+  "version": "../module.json",
+  "identifier": "com.dendrostudios.dendro.windows",
+  "mainBinaryName": "DendroWindows",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../.. run dev -- --config modules/windows/vite.config.ts",
+    "devUrl": "http://localhost:1422",
+    "beforeBuildCommand": "npm --prefix ../.. run build:web -- --config modules/windows/vite.config.ts",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Dendro",
+        "visible": false,
+        "focus": false,
+        "width": 1200,
+        "height": 760,
+        "center": true,
+        "preventOverflow": true,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
+        "shadow": true,
+        "browserAcceleratorKeys": false,
+        "backgroundColor": "#0b0b0a"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/32x32.png", "icons/icon.ico", "icons/icon.png"]
+  }
+}

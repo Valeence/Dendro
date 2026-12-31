@@ -1,6 +1,7 @@
 // The link between a page and Dendro. The same calls work in Dendro itself and in its modules,
 // where they are relayed by the Rust crate in `link/`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
 import { sweepLanguage } from './languageSweep';
 import { invoke, isTauri } from './native';
@@ -31,13 +32,20 @@ export interface HubState {
 
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 
-/** State shown in a browser, where there is no Dendro to ask. `?lang=en` and `?tabs=` change it. */
+/** The modules there are, for `?tabs=` below. */
+const known: Tab[] = [
+  { id: 'capture', fr: 'Capture', en: 'Capture' },
+  { id: 'windows', fr: 'Fenêtres', en: 'Windows' },
+];
+const tabs = query.get('tabs')?.split(',');
+
+/** State shown in a browser, where there is no Dendro to ask. `?lang=en` and `?tabs=capture` change it. */
 const preview: HubState = {
   language: query.get('lang') === 'en' ? 'en' : 'fr',
   startup: true,
   update: query.has('update'),
   brightness: { level: 80, on: true, resume: true },
-  tabs: query.get('tabs') === '' ? [] : [{ id: 'capture', fr: 'Capture', en: 'Capture' }],
+  tabs: known.filter(({ id }) => !tabs || tabs.includes(id)),
 };
 const previewListeners = new Set<(state: HubState) => void>();
 let previewState = preview;
@@ -153,4 +161,33 @@ export const useArrivals = (prepare: (arrival: Arrival) => void, enter: () => vo
       events.forEach((event) => void event.then((stop) => stop()).catch(() => undefined));
     };
   }, []);
+};
+
+/**
+ * Whether the window is on screen. A page mounts its view again when it comes back, so its entrance
+ * plays, and `onLeave` stops what should not go on out of sight.
+ */
+export const usePresence = (onLeave?: () => void) => {
+  const [present, setPresent] = useState(!isTauri);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => {
+    if (!isTauri) return undefined;
+    const events = [
+      listen('hub-leave', () => {
+        leave.current?.();
+        setPresent(false);
+      }),
+      // At once, so the page is there when the bar lets it in.
+      listen('hub-arrive', () => flushSync(() => setPresent(true))),
+    ];
+    // As in `useArrivals`, never leave a visible window empty.
+    const onFocus = () => window.setTimeout(() => setPresent(true), 250);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      events.forEach((event) => void event.then((stop) => stop()).catch(() => undefined));
+    };
+  }, []);
+  return present;
 };

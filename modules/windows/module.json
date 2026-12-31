@@ -1,0 +1,20 @@
+{
+  "id": "windows",
+  "version": "1.0.0",
+  "protocol": 1,
+  "exe": "DendroWindows.exe",
+  "fr": {
+    "title": "Fenêtres",
+    "tag": "Taille et place de chaque application",
+    "body": "Donne à une application la largeur et la place que tu veux, avec ou sans bordures, à la demande ou dès qu’elle s’ouvre."
+  },
+  "en": {
+    "title": "Windows",
+    "tag": "Size and place of each app",
+    "body": "Give an app the width and the place you want, with or without borders, on demand or as soon as it opens."
+  },
+  "tray": [
+    { "id": "place", "fr": "Placer la fenêtre active", "en": "Place the active window" },
+    { "id": "restore", "fr": "Rétablir toutes les fenêtres", "en": "Restore all windows" }
+  ]
+}

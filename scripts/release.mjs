@@ -1,5 +1,6 @@
 // npm run release -- 1.0.1 [--capture 1.0.1] [--dry-run] [--yes]
 //
+// `--capture` gives a module its new version. Each module has the same option.
 // Writes the new versions, commits, tags and pushes. The tag starts `release.yml` on GitHub,
 // which builds everything and publishes it. Nothing is changed or sent before the question.
 import { execFileSync } from 'node:child_process';
@@ -21,7 +22,7 @@ import {
   writeVersion,
 } from './project.mjs';
 
-const usage = 'Utilisation : npm run release -- 1.0.1 [--capture 1.0.1] [--dry-run]';
+const usage = `Utilisation : npm run release -- 1.0.1 ${modules.map(({ id }) => `[--${id} 1.0.1]`).join(' ')} [--dry-run]`;
 
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

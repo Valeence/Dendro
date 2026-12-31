@@ -84,16 +84,14 @@ jobs:
       - name: FFmpeg
         run: node scripts/ffmpeg.mjs
       - name: Version, clé, licences et modules à construire
-        id: prepare
         run: node scripts/prepare.mjs ${{ github.event_name == 'push' && '--publish' || '' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-      - name: Capture
-        if: contains(fromJSON(steps.prepare.outputs.modules), 'capture')
-        run: npm run build:capture
+      - name: Modules
+        run: npm run build:modules
       - name: Dendro et son installateur
         run: npm run build:hub
-      - name: Modules, signatures et vérification
+      - name: Paquets, signatures et vérification
         run: node scripts/package.mjs
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
@@ -115,7 +113,7 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: Installer, ouvrir, ajouter Capture et désinstaller
+      - name: Installer, ouvrir, ajouter les modules et désinstaller
         shell: powershell
         run: |
           # The screen of this computer is smaller than the window of Dendro.
