@@ -22,8 +22,8 @@ use windows_sys::Win32::System::Ioctl::{
     IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_ID, STORAGE_PROPERTY_QUERY,
 };
 use windows_sys::Win32::System::SystemInformation::{
-    GetLogicalProcessorInformationEx, GetSystemFirmwareTable, GlobalMemoryStatusEx,
-    RelationProcessorCore, MEMORYSTATUSEX, RSMB,
+    FirmwareTypeUefi, FirmwareTypeUnknown, GetFirmwareType, GetLogicalProcessorInformationEx,
+    GetSystemFirmwareTable, GlobalMemoryStatusEx, RelationProcessorCore, MEMORYSTATUSEX, RSMB,
 };
 use windows_sys::Win32::System::Threading::{GetActiveProcessorCount, ALL_PROCESSOR_GROUPS};
 use windows_sys::Win32::System::IO::DeviceIoControl;
@@ -32,10 +32,10 @@ use crate::hardware::{
     bios_date, clean, identity, tidy, Board, Card, Drive, DriveKind, Hardware, Memory, Processor,
     Screen, USB,
 };
-use crate::makers;
 use crate::policy::Device;
 use crate::smbios;
 use crate::system::{registry_number, registry_text, text};
+use crate::{bios, makers, places};
 
 /// Where Windows keeps the settings of each driver.
 const DRIVERS: &str = r"SYSTEM\CurrentControlSet\Control\Class";
@@ -95,12 +95,15 @@ fn cores() -> usize {
     count
 }
 
-fn board() -> Board {
+pub fn board() -> Board {
     let read = |name| clean(&registry_text(r"HARDWARE\DESCRIPTION\System\BIOS", name));
     let maker = read("BaseBoardManufacturer");
     let system = [read("SystemManufacturer"), read("SystemProductName")];
     let support = makers::of_board(&maker).or_else(|| makers::of_board(&system[0]));
     let model = read("BaseBoardProduct");
+    let updates = bios::is_known(makers::of_board(&maker).map(|maker| maker.id), &model);
+    let mut firmware = FirmwareTypeUnknown;
+    let asked = unsafe { GetFirmwareType(&mut firmware) } != 0;
     Board {
         // On a PC built from parts, the maker of the board repeats itself there.
         system: if system[1].is_empty() || system[1] == model {
@@ -114,6 +117,9 @@ fn board() -> Board {
         model,
         bios: read("BIOSVersion"),
         bios_date: bios_date(&read("BIOSReleaseDate")),
+        updates,
+        uefi: asked && firmware == FirmwareTypeUefi,
+        encrypted: places::windows_letter().is_none_or(places::is_encrypted),
         support: support.map(|maker| maker.id),
     }
 }
@@ -217,7 +223,7 @@ fn ask<Q, A: Default>(drive: &File, code: u32, question: &Q) -> Option<A> {
     (answered != 0).then_some(answer)
 }
 
-fn property<A: Default>(drive: &File, id: STORAGE_PROPERTY_ID) -> Option<A> {
+pub fn property<A: Default>(drive: &File, id: STORAGE_PROPERTY_ID) -> Option<A> {
     let question = STORAGE_PROPERTY_QUERY {
         PropertyId: id,
         QueryType: PropertyStandardQuery,
@@ -226,7 +232,8 @@ fn property<A: Default>(drive: &File, id: STORAGE_PROPERTY_ID) -> Option<A> {
     ask(drive, IOCTL_STORAGE_QUERY_PROPERTY, &question)
 }
 
-struct Descriptor([u8; 1024]);
+/// What a drive says about itself, for `identity`.
+pub struct Descriptor(pub [u8; 1024]);
 
 impl Default for Descriptor {
     fn default() -> Self {

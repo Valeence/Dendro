@@ -1,5 +1,5 @@
 // Everything the page says.
-import type { Cause, DriveKind, Problem, Reason, Status, Step } from './components';
+import type { Cause, DriveKind, Place, Problem, Published, Reason, Status, Step } from './components';
 import type { PartId } from './parts';
 
 /** The makers that have a support page in `src-tauri/src/makers.rs`. */
@@ -102,6 +102,23 @@ const problems: Record<Problem, string> = {
   busy: 'Une autre opération est en cours. Attends qu’elle se termine.',
   changed: 'La liste a changé. Vérifie ton choix, puis réessaie.',
   open: 'Windows n’a pas pu l’ouvrir. Réessaie.',
+  offline: 'ASUS n’a pas répondu. Vérifie ta connexion, puis réessaie.',
+  catalogue: 'ASUS n’a pas donné de version claire pour ta carte. Réessaie plus tard.',
+  outdated: 'La version proposée par ASUS a changé. Cherche à nouveau.',
+  damaged: 'Le fichier reçu n’est pas celui qu’ASUS décrit, donc rien n’a été copié. Réessaie.',
+  gone: 'Ce lecteur n’est plus là. Actualise la liste.',
+  space: 'Il n’y a pas assez de place. Libère 40 Mo, puis réessaie.',
+  exists: 'Un fichier différent porte déjà ce nom à cet endroit. Supprime-le, puis réessaie.',
+  copy: 'La copie a échoué. Vérifie le lecteur, puis réessaie.',
+  game: 'Un jeu est ouvert. Ferme-le, puis réessaie.',
+  declined: 'Windows n’a pas reçu ton accord. Le PC ne redémarre pas.',
+  restart: 'Windows n’a pas pu redémarrer dans le BIOS. Réessaie.',
+};
+/** How the latest version compares with the installed one, when there is nothing to do about it. */
+const standings: Record<Exclude<Published['standing'], 'newer'>, string> = {
+  same: 'Tu as la dernière version stable.',
+  older: 'Ta version est plus récente que la dernière version stable.',
+  unknown: 'Dendro ne sait pas comparer ta version avec celle d’ASUS.',
 };
 const count = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
@@ -204,6 +221,43 @@ const fr = {
   notStarted: 'Pas commencé',
   openBackup: 'Ouvrir la sauvegarde',
   problems,
+
+  biosTab: 'BIOS',
+  biosVersion: (version: string) => `Version ${version}`,
+  biosAvailable: (version: string) => `Version ${version} disponible`,
+  biosReadyShort: 'Mise à jour prête',
+  biosLatest: 'Dernière version stable',
+  biosSearch: 'Chercher une mise à jour',
+  biosStandings: standings,
+  biosElsewhere: 'Dendro ne sait pas chercher les mises à jour de cette carte mère. Elles sont sur le site du fabricant.',
+  biosElsewhereUnknown: 'Dendro ne sait pas chercher les mises à jour de cette carte mère.',
+  biosNotUefi: 'Windows ne peut pas ouvrir le BIOS de ce PC. Appuie sur Suppr ou F2 pendant le démarrage.',
+  biosPrepare: (version: string) => `Préparer la version ${version}`,
+  biosPrepareHint:
+    'Dendro télécharge le fichier d’ASUS, le vérifie, puis le copie où tu veux. Ton BIOS ne change pas encore : c’est toi qui lances la mise à jour depuis le BIOS.',
+  biosUsb: 'Clé USB',
+  biosFolder: 'Dossier Dendro-BIOS',
+  biosFree: (size: string) => `${size} libres`,
+  biosCopyHere: 'Copier ici',
+  biosCopying: 'Copie en cours…',
+  biosNoPlace: 'Branche une clé USB en FAT32, puis actualise.',
+  biosOtherPlace: 'Une clé USB doit être en FAT32 pour apparaître ici.',
+  biosReady: (version: string) => `La version ${version} est prête`,
+  biosSteps: (kind: Place['kind']) => [
+    'Note tes réglages du BIOS, comme les ventilateurs ou la mémoire : la mise à jour peut les remettre à zéro.',
+    'Clique sur « Redémarrer dans le BIOS », puis appuie sur F7.',
+    'Ouvre « Tool », puis « ASUS EZ Flash 3 ».',
+    kind === 'usb'
+      ? 'Choisis la clé USB, puis le fichier qui finit par .CAP, et confirme.'
+      : 'Choisis le SSD, le dossier Dendro-BIOS, puis le fichier qui finit par .CAP, et confirme.',
+    'N’éteins pas le PC avant la fin.',
+  ],
+  biosRestart: 'Redémarrer dans le BIOS',
+  biosConfirm: 'Redémarrer dans le BIOS ?',
+  biosConfirmHint: 'Enregistre d’abord ton travail. Windows te demande ton accord, puis le PC redémarre tout de suite.',
+  biosEncrypted:
+    'Windows chiffre peut-être ce PC avec BitLocker. Avant de changer quelque chose dans le BIOS, garde ta clé de récupération en dehors du PC : Windows peut la demander au démarrage.',
+  biosConfirmed: 'Redémarrer',
 };
 export type Texts = typeof fr;
 
@@ -370,7 +424,59 @@ const en: Texts = {
     busy: 'Another operation is going on. Wait for it to finish.',
     changed: 'The list has changed. Check your choice, then try again.',
     open: 'Windows could not open it. Try again.',
+    offline: 'ASUS did not answer. Check your connection, then try again.',
+    catalogue: 'ASUS gave no clear version for your board. Try again later.',
+    outdated: 'The version offered by ASUS has changed. Search again.',
+    damaged: 'The file received is not the one ASUS describes, so nothing was copied. Try again.',
+    gone: 'This drive is no longer there. Refresh the list.',
+    space: 'There is not enough space. Free 40 MB, then try again.',
+    exists: 'A different file already has this name there. Delete it, then try again.',
+    copy: 'The copy failed. Check the drive, then try again.',
+    game: 'A game is open. Close it, then try again.',
+    declined: 'Windows did not get your permission. The PC is not restarting.',
+    restart: 'Windows could not restart into the BIOS. Try again.',
   },
+
+  biosTab: 'BIOS',
+  biosVersion: (version) => `Version ${version}`,
+  biosAvailable: (version) => `Version ${version} available`,
+  biosReadyShort: 'Update ready',
+  biosLatest: 'Latest stable version',
+  biosSearch: 'Look for an update',
+  biosStandings: {
+    same: 'You have the latest stable version.',
+    older: 'Your version is newer than the latest stable one.',
+    unknown: 'Dendro cannot compare your version with the one from ASUS.',
+  },
+  biosElsewhere: 'Dendro cannot look for updates for this motherboard. They are on the website of its maker.',
+  biosElsewhereUnknown: 'Dendro cannot look for updates for this motherboard.',
+  biosNotUefi: 'Windows cannot open the BIOS of this PC. Press Delete or F2 while it starts.',
+  biosPrepare: (version) => `Prepare version ${version}`,
+  biosPrepareHint:
+    'Dendro downloads the file from ASUS, checks it, then copies it where you want. Your BIOS does not change yet: you start the update yourself, from the BIOS.',
+  biosUsb: 'USB drive',
+  biosFolder: 'Dendro-BIOS folder',
+  biosFree: (size) => `${size} free`,
+  biosCopyHere: 'Copy here',
+  biosCopying: 'Copying…',
+  biosNoPlace: 'Plug in a USB drive in FAT32, then refresh.',
+  biosOtherPlace: 'A USB drive must be in FAT32 to appear here.',
+  biosReady: (version) => `Version ${version} is ready`,
+  biosSteps: (kind) => [
+    'Write down your BIOS settings, such as fans or memory: the update may reset them.',
+    'Click “Restart into the BIOS”, then press F7.',
+    'Open “Tool”, then “ASUS EZ Flash 3”.',
+    kind === 'usb'
+      ? 'Choose the USB drive, then the file ending in .CAP, and confirm.'
+      : 'Choose the SSD, the Dendro-BIOS folder, then the file ending in .CAP, and confirm.',
+    'Do not turn off the PC before the end.',
+  ],
+  biosRestart: 'Restart into the BIOS',
+  biosConfirm: 'Restart into the BIOS?',
+  biosConfirmHint: 'Save your work first. Windows asks for your permission, then the PC restarts right away.',
+  biosEncrypted:
+    'Windows may be encrypting this PC with BitLocker. Before you change anything in the BIOS, keep your recovery key outside the PC: Windows may ask for it at startup.',
+  biosConfirmed: 'Restart',
 };
 
 export const texts = { fr, en };

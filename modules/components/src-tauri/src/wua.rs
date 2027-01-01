@@ -49,10 +49,11 @@ impl From<Error> for Failure {
     }
 }
 
-struct Com;
+/// Keeps COM open on this thread.
+pub struct Com;
 
 impl Com {
-    fn start() -> Result<Self> {
+    pub fn start() -> Result<Self> {
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
         Ok(Self)
     }

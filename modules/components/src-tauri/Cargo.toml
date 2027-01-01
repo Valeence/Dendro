@@ -18,9 +18,11 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 tauri.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 dendro-link.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 rfd = "0.15"
 tauri-plugin-single-instance = "2"
 windows = { version = "0.62", features = [
@@ -29,6 +31,8 @@ windows = { version = "0.62", features = [
   "Win32_System_Ole",
   "Win32_System_UpdateAgent",
   "Win32_System_Variant",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
 ] }
 windows-sys = { workspace = true, features = [
   "Win32_Devices_DeviceAndDriverInstallation",
@@ -48,7 +52,9 @@ windows-sys = { workspace = true, features = [
   "Win32_System_LibraryLoader",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
+  "Win32_System_SystemServices",
   "Win32_System_Threading",
+  "Win32_System_WindowsProgramming",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }

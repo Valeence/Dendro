@@ -47,6 +47,12 @@ pub struct Board {
     pub bios: String,
     pub bios_date: String,
     pub support: Option<&'static str>,
+    /// Whether Dendro can look for the latest version of its BIOS.
+    pub updates: bool,
+    /// Whether Windows can restart into the BIOS.
+    pub uefi: bool,
+    /// Whether BitLocker may ask for its recovery key after a change to the BIOS.
+    pub encrypted: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]

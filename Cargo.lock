@@ -1104,6 +1104,7 @@ name = "dendro-components"
 version = "1.0.0"
 dependencies = [
  "dendro-link",
+ "reqwest",
  "rfd",
  "serde",
  "serde_json",
@@ -1114,6 +1115,7 @@ dependencies = [
  "tempfile",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]

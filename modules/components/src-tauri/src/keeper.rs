@@ -90,6 +90,24 @@ pub enum Problem {
     /// What was chosen is no longer there.
     Changed,
     Open,
+    /// No answer from ASUS.
+    Offline,
+    /// The answer of ASUS says nothing about this board.
+    Catalogue,
+    /// The latest version is no longer the one that was shown.
+    Outdated,
+    /// The file is not the one ASUS describes.
+    Damaged,
+    /// The drive is no longer there.
+    Gone,
+    Space,
+    /// Another file has the same name.
+    Exists,
+    Copy,
+    Game,
+    /// The user said no to Windows.
+    Declined,
+    Restart,
 }
 
 struct Inner {
@@ -172,6 +190,10 @@ impl Keeper {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    pub fn is_idle(&self) -> bool {
+        self.lock().state.phase == Phase::Idle
+    }
+
     /// Changes what the page shows, and tells it.
     fn change(&self, app: &AppHandle, change: impl FnOnce(&mut Inner)) {
         let state = {
@@ -196,13 +218,17 @@ impl Keeper {
     }
 }
 
+/// The window the questions of Windows belong to.
+pub fn owner(app: &AppHandle) -> isize {
+    app.get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |handle| handle.0 as isize)
+}
+
 /// Runs an operation that asks for administrator rights, then writes down how it ended.
 fn operate(app: AppHandle, task: Task) {
     let keeper = app.state::<Keeper>();
-    let owner = app
-        .get_webview_window("main")
-        .and_then(|window| window.hwnd().ok())
-        .map_or(0, |handle| handle.0 as isize);
+    let owner = owner(&app);
     let tell = |progress| keeper.change(&app, |inner| inner.state.progress = Some(progress));
     let (kind, of) = match &task {
         Task::Install(keys) => (Kind::Install, keys.len()),

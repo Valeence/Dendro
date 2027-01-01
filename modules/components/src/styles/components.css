@@ -61,6 +61,10 @@
 .dk-head p {
   color: var(--text-2);
 }
+.dk-head__action {
+  flex: none;
+  margin-left: auto;
+}
 .dk-group {
   margin-top: 28px;
 }
@@ -100,6 +104,57 @@
 .dk-quiet {
   padding: 28px 0;
   color: var(--text-2);
+}
+
+/* --- BIOS --- */
+.dk-note {
+  max-width: 44em;
+  margin-top: 12px;
+  color: var(--text-2);
+}
+.dk-group h3 + .dk-note {
+  margin: -14px 0 14px;
+}
+.dk-copying {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+}
+.dk-places {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+.dk-ready h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dk-ready h3 svg {
+  color: var(--accent-hi);
+}
+.dk-ready ol {
+  counter-reset: step;
+}
+.dk-ready li {
+  display: flex;
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  counter-increment: step;
+  user-select: text;
+}
+.dk-ready li::before {
+  flex: none;
+  width: 1ch;
+  color: var(--text-2);
+  content: counter(step);
 }
 
 /* --- Drivers --- */
@@ -305,6 +360,9 @@
   color: var(--text-2);
   font-size: 14px;
   line-height: 20px;
+}
+.dk-confirm .dk-confirm__text {
+  margin-top: 10px;
 }
 .dk-confirm__actions {
   display: flex;

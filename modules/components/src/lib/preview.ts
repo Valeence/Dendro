@@ -1,6 +1,7 @@
 // What a browser shows, where there is no PC to read. `?state=` starts from one of the states below,
-// and `?hardware=empty` is a PC that says nothing about itself.
-import type { Entry, Found, Hardware, Installed, Offer, Outcome, State, Step } from './components';
+// `?hardware=empty` is a PC that says nothing about itself, and
+// `?hardware=asus` has the motherboard whose BIOS Dendro can look up.
+import type { Entry, Found, Hardware, Installed, Offer, Outcome, Place, Published, State, Step } from './components';
 
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const GB = 1024 ** 3;
@@ -32,6 +33,9 @@ const hardware: Hardware = {
     bios: 'H.C0',
     biosDate: '2026-08-14',
     support: 'msi',
+    updates: false,
+    uefi: true,
+    encrypted: true,
   },
   memory: {
     total: 32 * GB,
@@ -62,13 +66,33 @@ function card(name: string, provider: string, version: string, date: string) {
 const nothing: Hardware = {
   processor: { name: '', cores: 0, threads: 0, megahertz: 0 },
   graphics: [],
-  board: { maker: '', model: '', system: '', bios: '', biosDate: '', support: null },
+  board: { maker: '', model: '', system: '', bios: '', biosDate: '', support: null, updates: false, uefi: false, encrypted: false },
   memory: { total: 0, modules: [], slots: 0 },
   drives: [],
   screens: [],
   network: [],
   sound: [],
 };
+
+const asus: Hardware = {
+  ...hardware,
+  board: {
+    maker: 'ASUSTeK COMPUTER INC.',
+    model: 'TUF GAMING B850-PLUS WIFI',
+    system: '',
+    bios: '1804',
+    biosDate: '2026-09-15',
+    support: 'asus',
+    updates: true,
+    uefi: true,
+    encrypted: false,
+  },
+};
+const published: Published = { version: '1817', date: '2026-12-24', standing: 'newer' };
+const places: Place[] = [
+  { letter: 'E', kind: 'usb', name: 'CLE', free: 28 * 1000 ** 3 },
+  { letter: 'C', kind: 'nvme', name: '', free: 612 * 1000 ** 3 },
+];
 
 const offer = (place: number, device: string, maker: string, from: string, to: string, more: Partial<Offer> = {}): Offer => ({
   key: `offer-${place}`,
@@ -205,7 +229,7 @@ export const preview = {
   },
   commands: {
     state: () => Promise.resolve(state),
-    hardware: () => Promise.resolve(query.get('hardware') === 'empty' ? nothing : hardware),
+    hardware: () => Promise.resolve({ empty: nothing, asus }[query.get('hardware') ?? ''] ?? hardware),
     search: async () => {
       change({ phase: 'searching', outcome: null, failure: null });
       void wait(1600).then(() => change({ phase: 'idle', found }));
@@ -233,5 +257,9 @@ export const preview = {
     },
     openBackup: (_folder: string) => Promise.resolve(),
     support: (_maker: string, _language: string) => Promise.resolve(),
+    biosSearch: () => wait(900).then(() => published),
+    biosPlaces: () => Promise.resolve(places),
+    biosPrepare: (_version: string, _letter: string) => wait(2400).then(() => undefined),
+    biosRestart: () => Promise.resolve(),
   },
 };

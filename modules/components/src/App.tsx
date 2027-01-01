@@ -4,9 +4,10 @@ import { useToasts } from '@dendro/components/ModulePage';
 import { IconScreen, IconUpdates, IconVolume } from '@dendro/components/icons';
 import { BusyCube, TextButton, Toasts } from '@dendro/components/ui';
 import { hub } from '@dendro/lib/hub';
+import { Bios, biosStatus, useBios } from './Bios';
 import { Drivers } from './Drivers';
 import { PartView } from './PartView';
-import { IconBoard, IconDisk, IconGraphics, IconMemory, IconNetwork, IconProcessor } from './icons';
+import { IconBoard, IconChip, IconDisk, IconGraphics, IconMemory, IconNetwork, IconProcessor } from './icons';
 import { components, watchComponents, type Hardware, type Problem, type State } from './lib/components';
 import { PARTS, describe, summary, type PartId } from './lib/parts';
 import { texts, type Texts } from './lib/texts';
@@ -29,7 +30,7 @@ export const App = ({ language, present }: PageProps) => {
   const [state, setState] = useState<State | null>(null);
   const [hardware, setHardware] = useState<Hardware | null>(null);
   const [reading, setReading] = useState(false);
-  const [choice, setChoice] = useState<PartId | 'drivers'>('drivers');
+  const [choice, setChoice] = useState<PartId | 'drivers' | 'bios'>('drivers');
   /** The keys of the drivers to install. Kept here while the page shows something else. */
   const [chosen, setChosen] = useState<string[]>([]);
   const { toasts, notify, dismiss } = useToasts();
@@ -37,6 +38,7 @@ export const App = ({ language, present }: PageProps) => {
   /** Runs a command, and says what to do when it is refused. */
   const run = (command: Promise<unknown>) =>
     void command.catch((problem) => notify('warn', t.problems[problem as Problem] ?? t.problems.open));
+  const bios = useBios(run);
 
   const busyReading = useRef(false);
   const read = useCallback(async () => {
@@ -58,11 +60,12 @@ export const App = ({ language, present }: PageProps) => {
     if (present && !seen) void read();
   }, [present, seen, read]);
 
-  // Dendro must not close the module while Windows is changing a driver.
+  // Dendro must not close the module while Windows is changing a driver, nor in the middle of a copy.
   const changing = state?.phase === 'installing' || state?.phase === 'returning';
+  const busy = changing || bios.copying !== null;
   useEffect(() => {
-    void hub.busy(changing);
-  }, [changing]);
+    void hub.busy(busy);
+  }, [busy]);
 
   const copy = async () => {
     if (!hardware) return;
@@ -73,7 +76,8 @@ export const App = ({ language, present }: PageProps) => {
   };
 
   if (!present) return null;
-  const Icon = choice === 'drivers' ? null : ICONS[choice];
+  const part = choice === 'drivers' || choice === 'bios' ? null : choice;
+  const Icon = part && ICONS[part];
   return (
     <div className="dc-view dm-page dm-split">
       <aside className="dm-side dk-side">
@@ -94,6 +98,22 @@ export const App = ({ language, present }: PageProps) => {
             </span>
             {state && state.phase !== 'idle' && <BusyCube />}
           </button>
+          <button
+            type="button"
+            className="dm-item"
+            style={delay(1)}
+            aria-current={choice === 'bios' || undefined}
+            onClick={() => setChoice('bios')}
+          >
+            <span className="dk-icon">
+              <IconChip size={16} />
+            </span>
+            <span className="dm-item__text">
+              <strong>{t.biosTab}</strong>
+              <small>{hardware ? biosStatus(bios, hardware.board, t) : t.reading}</small>
+            </span>
+            {(bios.searching || bios.copying) && <BusyCube />}
+          </button>
           <h2 className="dm-group">{t.mine}</h2>
           {PARTS.map((id, index) => {
             const PartIcon = ICONS[id];
@@ -102,7 +122,7 @@ export const App = ({ language, present }: PageProps) => {
                 key={id}
                 type="button"
                 className="dm-item"
-                style={delay(index + 1)}
+                style={delay(index + 2)}
                 aria-current={choice === id || undefined}
                 onClick={() => setChoice(id)}
               >
@@ -127,20 +147,30 @@ export const App = ({ language, present }: PageProps) => {
         </div>
       </aside>
       <section className="dm-main">
-        {Icon && choice !== 'drivers'
-          ? hardware && (
-              <PartView
-                key={choice}
-                t={t}
-                name={t.parts[choice]}
-                icon={<Icon size={21} />}
-                part={describe(choice, hardware, t, language)}
-                onSupport={(maker) => run(components.support(maker, language))}
-              />
-            )
-          : state && (
-              <Drivers t={t} language={language} state={state} chosen={chosen} onChoose={setChosen} run={run} />
-            )}
+        {choice === 'drivers' && state && (
+          <Drivers t={t} language={language} state={state} chosen={chosen} onChoose={setChosen} run={run} />
+        )}
+        {choice === 'bios' && hardware && (
+          <Bios
+            t={t}
+            language={language}
+            board={hardware.board}
+            name={describe('board', hardware, t, language).short}
+            state={bios}
+            busy={changing}
+            run={run}
+          />
+        )}
+        {part && Icon && hardware && (
+          <PartView
+            key={part}
+            t={t}
+            name={t.parts[part]}
+            icon={<Icon size={21} />}
+            part={describe(part, hardware, t, language)}
+            onSupport={(maker) => run(components.support(maker, language))}
+          />
+        )}
       </section>
       <Toasts items={toasts} onDismiss={dismiss} />
     </div>

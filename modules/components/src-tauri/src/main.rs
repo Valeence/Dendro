@@ -6,10 +6,13 @@
 // Everything it does is specific to Windows. Elsewhere, only the tests of the rules run.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod bios;
 #[cfg(windows)]
 mod devices;
 #[cfg(windows)]
 mod elevated;
+#[cfg(windows)]
+mod firmware;
 mod games;
 mod hardware;
 mod journal;
@@ -20,6 +23,8 @@ mod launch;
 mod makers;
 #[cfg(windows)]
 mod parts;
+#[cfg(windows)]
+mod places;
 mod policy;
 mod smbios;
 #[cfg(windows)]
@@ -63,6 +68,10 @@ fn run() -> tauri::Result<()> {
             keeper::components_return,
             keeper::components_open_backup,
             keeper::components_support,
+            firmware::components_bios_search,
+            firmware::components_bios_places,
+            firmware::components_bios_prepare,
+            firmware::components_bios_restart,
         ])
         .setup(|app| {
             let folder = app.path().app_data_dir()?;

@@ -44,6 +44,12 @@ export const IconBoard = icon(
     <path d="M11 4.3v4.4M4.5 11.3h4M11 11.3h.8" />
   </>,
 );
+export const IconChip = icon(
+  <>
+    <rect x="4.5" y="1.8" width="7" height="12.4" />
+    <path d="M6.7 1.8a1.3 1.3 0 0 0 2.6 0M2 4.5h2.5M2 8h2.5M2 11.5h2.5M11.5 4.5H14M11.5 8H14M11.5 11.5H14" />
+  </>,
+);
 export const IconMemory = icon(
   <path d="M1.8 4.5h12.4v6H8.8v-1H7.2v1H1.8zM4.3 6.3v2M6.8 6.3v2M9.2 6.3v2M11.7 6.3v2M3.5 10.5V12M12.5 10.5V12" />,
 );

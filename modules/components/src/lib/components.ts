@@ -20,7 +20,20 @@ export type DriveKind = 'nvme' | 'ssd' | 'disk' | 'usb' | 'other';
 export interface Hardware {
   processor: { name: string; cores: number; threads: number; megahertz: number };
   graphics: Card[];
-  board: { maker: string; model: string; system: string; bios: string; biosDate: string; support: string | null };
+  board: {
+    maker: string;
+    model: string;
+    system: string;
+    bios: string;
+    biosDate: string;
+    support: string | null;
+    /** Whether Dendro can look for the latest version of its BIOS. */
+    updates: boolean;
+    /** Whether Windows can restart into the BIOS. */
+    uefi: boolean;
+    /** Whether BitLocker may ask for its recovery key after a change to the BIOS. */
+    encrypted: boolean;
+  };
   memory: {
     total: number;
     modules: { size: number; kind: string; speed: number; maker: string; part: string }[];
@@ -127,7 +140,38 @@ export interface State {
   outcome: Outcome | null;
 }
 
-export type Problem = 'busy' | 'changed' | 'open';
+/** The latest version of the BIOS. */
+export interface Published {
+  version: string;
+  date: string;
+  /** How it compares with the installed one. */
+  standing: 'newer' | 'same' | 'older' | 'unknown';
+}
+
+/** A drive the BIOS can read a file from. */
+export interface Place {
+  letter: string;
+  kind: 'usb' | 'nvme';
+  /** Often empty. */
+  name: string;
+  free: number;
+}
+
+export type Problem =
+  | 'busy'
+  | 'changed'
+  | 'open'
+  | 'offline'
+  | 'catalogue'
+  | 'outdated'
+  | 'damaged'
+  | 'gone'
+  | 'space'
+  | 'exists'
+  | 'copy'
+  | 'game'
+  | 'declined'
+  | 'restart';
 
 /** How many drivers can be installed at once. */
 export const MOST = 8;
@@ -139,7 +183,7 @@ export const watchComponents = (onState: (state: State) => void): (() => void) =
   return () => void stop.then((end) => end());
 };
 
-/** Each one rejects with a `Problem`. The long ones end at once, and the state tells the rest. */
+/** Each one rejects with a `Problem`. Those about drivers end at once, and the state tells the rest. */
 export const components = isTauri
   ? {
       state: () => invoke<State>('components_state'),
@@ -149,5 +193,9 @@ export const components = isTauri
       goBack: (key: string) => invoke<void>('components_return', { key }),
       openBackup: (folder: string) => invoke<void>('components_open_backup', { folder }),
       support: (maker: string, language: string) => invoke<void>('components_support', { maker, language }),
+      biosSearch: () => invoke<Published>('components_bios_search'),
+      biosPlaces: () => invoke<Place[]>('components_bios_places'),
+      biosPrepare: (version: string, letter: string) => invoke<void>('components_bios_prepare', { version, letter }),
+      biosRestart: () => invoke<void>('components_bios_restart'),
     }
   : preview.commands;

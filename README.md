@@ -19,7 +19,7 @@ Une petite application pour Windows, à compléter avec les modules de ton choix
 - **Capture** : capture ou filme une zone ou tout l’écran, annote, monte tes vidéos, exporte en GIF, compresse et retrouve une image grâce au texte qu’elle contient. Tes fichiers restent sur ton ordinateur, sauf si tu choisis Google Drive, Discord ou Dendro Studios.
 - **Fenêtres** : donne à chaque application la largeur et la place que tu veux, avec ou sans bordures, à la demande ou dès qu’elle passe au premier plan. Pratique sur un écran large.
 - **Mon PC** : montre les températures, la charge et les vitesses du processeur, de la carte graphique, de la mémoire et des disques. Certaines mesures demandent les droits d’administrateur et le pilote [PawnIO](https://pawnio.eu/), que tu installes toi-même. Les courbes de ventilation existent pour une seule carte mère, l’ASUS TUF GAMING B850-PLUS WIFI.
-- **Composants** : montre ce que contient ton PC et met à jour ses pilotes avec Windows Update, après une copie des anciens. Le BIOS n’est jamais modifié.
+- **Composants** : montre ce que contient ton PC et met à jour ses pilotes avec Windows Update, après une copie des anciens. La page BIOS donne sa version et redémarre le PC dedans. Pour une seule carte mère, l’ASUS TUF GAMING B850-PLUS WIFI, elle prépare aussi le fichier de mise à jour. Dendro ne modifie jamais le BIOS : c’est toi qui lances la mise à jour, depuis le BIOS.
 - **Périphériques** : règle la souris Logitech PRO X3 SUPERSTRIKE et le casque ASTRO A50 X sans ouvrir le logiciel de Logitech.
 - **Accès distant** : retrouve ton Mac depuis ton PC, avec ses fichiers, un terminal, son état, son alimentation et son écran. Chez toi, ou de l’extérieur si tu as déjà un WireGuard. Pour voir l’écran, il faut [une petite app sur le Mac](modules/remote/macos/README.md).
 
@@ -62,7 +62,7 @@ A small app for Windows 10 or 11, 64-bit, that you complete with the modules you
 - **Capture**: screenshots, recordings and GIFs, with editing and text search.
 - **Windows**: gives each app the width and the place you want.
 - **My PC**: shows temperatures and speeds, and sets the fans of one motherboard, the ASUS TUF GAMING B850-PLUS WIFI.
-- **Components**: shows what is inside your PC and updates its drivers through Windows Update.
+- **Components**: shows what is inside your PC and updates its drivers through Windows Update. It also restarts the PC into its BIOS and, for the ASUS TUF GAMING B850-PLUS WIFI only, prepares the file that updates it. You start that update yourself: Dendro never changes the BIOS.
 - **Devices**: sets up the Logitech PRO X3 SUPERSTRIKE mouse and the ASTRO A50 X headset.
 - **Remote access**: reaches your Mac from your PC: files, terminal, status, power and screen. The screen needs [a small app on the Mac](modules/remote/macos/README.md).
 
