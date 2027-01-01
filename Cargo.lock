@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "dendro"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "dendro-link",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "dendro-components"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dendro-link",
  "reqwest",
