@@ -117,7 +117,7 @@ pub struct Picture {
 impl Picture {
     pub fn parse(bytes: &[u8], quality: Quality) -> Result<Self> {
         let picture: Self = serde_json::from_slice(bytes).map_err(|_| "screen")?;
-        let side = |length: u32| (64..=4096).contains(&length) && length % 2 == 0;
+        let side = |length: u32| (64..=4096).contains(&length) && length.is_multiple_of(2);
         let valid = side(picture.width)
             && side(picture.height)
             && picture.width * picture.height <= quality.most_pixels()

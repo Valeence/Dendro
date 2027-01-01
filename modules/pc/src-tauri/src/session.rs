@@ -104,7 +104,7 @@ impl Session<'_> {
         // Nobody is looking, and nothing depends on it.
         if !self.busy() && self.skipped < 10 && !visible(self.app) {
             self.skipped += 1;
-            if self.skipped % 3 == 0 {
+            if self.skipped.is_multiple_of(3) {
                 self.helper.idle()?;
             }
             return Ok(());

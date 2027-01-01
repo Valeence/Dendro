@@ -1,5 +1,6 @@
 # Installs the trial version next to this file, then opens it with the modules next to this file:
 # those of GitHub are not the same, and are signed with another key.
+# PowerShell reads ’ as ', so the texts are between double quotes.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -23,13 +24,13 @@ function Send-File($client) {
 
 try {
   if (Get-Process Dendro -ErrorAction SilentlyContinue) {
-    Write-Host 'Dendro est ouvert. Quitte-le : clic droit sur son icône, près de l’horloge.'
+    Write-Host "Dendro est ouvert. Quitte-le : clic droit sur son icône, près de l’horloge."
     while (Get-Process Dendro -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
     # Its modules close by themselves shortly after.
     Start-Sleep -Seconds 5
   }
 
-  Write-Host 'Installation de la version d’essai…'
+  Write-Host "Installation de la version d’essai…"
   $setup = Start-Process (Join-Path $PSScriptRoot 'Dendro-Setup.exe') '/S' -PassThru -Wait
   if ($setup.ExitCode) { throw "L’installation a échoué ($($setup.ExitCode))." }
 
