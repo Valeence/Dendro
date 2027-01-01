@@ -116,6 +116,7 @@ fn offer(update: &IUpdate) -> Result<Option<Offer>> {
             class: driver.DriverClass()?.to_string(),
             maker: driver.DriverProvider()?.to_string(),
             ids,
+            site: None,
             optional: action == daOptionalInstallation || browse_only,
             beta: update.IsBeta()?.as_bool(),
             licensed: update.EulaAccepted()?.as_bool(),

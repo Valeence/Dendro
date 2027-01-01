@@ -1,9 +1,6 @@
 //! What the page does with the BIOS: it looks for its latest version, prepares the file that
 //! updates it, and restarts the PC into it.
 
-use std::time::Duration;
-
-use reqwest::{redirect, Client};
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State as Managed};
@@ -12,6 +9,7 @@ use crate::bios::{self, Release, Standing};
 use crate::keeper::{owner, Keeper, Problem};
 use crate::places::{self, Place};
 use crate::transaction::Status;
+use crate::web::fetch;
 use crate::{games, launch, parts};
 
 #[derive(Serialize)]
@@ -19,26 +17,6 @@ pub struct Published {
     version: String,
     date: String,
     standing: Standing,
-}
-
-/// The addresses are all in `bios`, and nothing about this PC is sent.
-async fn fetch(address: &str, largest: usize) -> reqwest::Result<Option<Vec<u8>>> {
-    let client = Client::builder()
-        .user_agent("Dendro")
-        .https_only(true)
-        .redirect(redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .build()?;
-    let mut answer = client.get(address).send().await?.error_for_status()?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = answer.chunk().await? {
-        if bytes.len() + chunk.len() > largest {
-            return Ok(None);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(Some(bytes))
 }
 
 async fn latest() -> Result<Release, Problem> {

@@ -26,10 +26,14 @@ mod parts;
 #[cfg(windows)]
 mod places;
 mod policy;
+mod realtek;
 mod smbios;
+mod sources;
 #[cfg(windows)]
 mod system;
 mod transaction;
+#[cfg(windows)]
+mod web;
 #[cfg(windows)]
 mod wua;
 
@@ -68,6 +72,7 @@ fn run() -> tauri::Result<()> {
             keeper::components_return,
             keeper::components_open_backup,
             keeper::components_support,
+            keeper::components_page,
             firmware::components_bios_search,
             firmware::components_bios_places,
             firmware::components_bios_prepare,

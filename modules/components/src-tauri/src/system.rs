@@ -12,7 +12,8 @@ use windows_sys::Win32::Security::Cryptography::{
 };
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Registry::{
-    RegGetValueW, HKEY_LOCAL_MACHINE, REG_BINARY, REG_DWORD, REG_QWORD, RRF_RT_ANY, RRF_RT_REG_SZ,
+    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY_LOCAL_MACHINE, KEY_READ,
+    REG_BINARY, REG_DWORD, REG_QWORD, RRF_RT_ANY, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath, ShellExecuteW};
@@ -68,6 +69,37 @@ pub fn registry_number(key: &str, name: &str) -> Option<u64> {
     (found == 0 && matches!(kind, REG_DWORD | REG_QWORD | REG_BINARY)).then_some(value)
 }
 
+/// The names of the keys inside another one.
+pub fn registry_keys(key: &str) -> Vec<String> {
+    let mut opened = null_mut();
+    let path = wide(key);
+    unsafe {
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, KEY_READ, &mut opened) != 0 {
+            return Vec::new();
+        }
+        let names = (0..)
+            .map_while(|index| {
+                // Windows allows no longer name.
+                let mut name = [0u16; 256];
+                let mut size = name.len() as u32;
+                let found = RegEnumKeyExW(
+                    opened,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut size,
+                    null(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                );
+                (found == 0).then(|| text(&name))
+            })
+            .collect();
+        RegCloseKey(opened);
+        names
+    }
+}
+
 /// System32, asked of Windows rather than read from the environment, which can be changed.
 pub fn system_folder() -> Option<PathBuf> {
     let mut buffer = [0u16; 512];
@@ -119,8 +151,11 @@ pub fn open_folder(folder: &Path) -> bool {
 }
 
 /// Opens an address in the browser. It must come from the program, never from the page.
-pub fn open_page(address: &'static str) -> bool {
-    open(OsStr::new(address))
+pub fn open_page(address: &str) -> bool {
+    // Some are made with what a site answered, and Windows opens much more than pages.
+    address.starts_with("https://")
+        && address.bytes().all(|c| c.is_ascii_graphic())
+        && open(OsStr::new(address))
 }
 
 fn open(target: &OsStr) -> bool {

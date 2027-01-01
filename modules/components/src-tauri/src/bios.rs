@@ -97,7 +97,7 @@ fn stable(file: &Value) -> Option<u16> {
 }
 
 /// `2026/11/03` becomes `2026-11-03`.
-fn date(text: &str) -> String {
+pub fn date(text: &str) -> String {
     let shape = text.len() == 10
         && text.bytes().enumerate().all(|(at, c)| match at {
             4 | 7 => c == b'/',

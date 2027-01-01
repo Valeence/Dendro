@@ -1,4 +1,5 @@
 import type { Language } from '@dendro/lib/hub';
+import type { Component, Found, Offer } from './components';
 
 const UNITS = { fr: ['Go', 'To'], en: ['GB', 'TB'] };
 
@@ -38,3 +39,13 @@ export const driverVersion = (version: string, maker: string) => {
   const known = /nvidia/i.test(maker) && /^\d+\.\d+\.\d+\.\d{4}$/.test(version) && digits.length === 5;
   return known ? `${digits.slice(0, 3)}.${digits.slice(3)}` : version;
 };
+
+/** Whether an offer already gives a component what its maker has, or all there is when nobody else knows. */
+export const isOffered = (component: Component, offer: Offer) =>
+  component.place !== null &&
+  offer.place === component.place &&
+  (component.standing !== 'newer' || driverVersion(offer.to, offer.maker) === component.to);
+
+/** Whether every component was compared, and nothing is left to do. */
+export const isCurrent = ({ offers, components, missing }: Found) =>
+  !offers.length && !missing.length && components.every(({ standing }) => standing === 'current' || standing === 'windows');

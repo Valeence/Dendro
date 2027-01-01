@@ -102,7 +102,7 @@ pub fn is_token(text: &str, length: usize) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
-/// A driver offered by Windows Update.
+/// A driver offered for this PC.
 #[derive(Default, Clone, Debug)]
 pub struct Offer {
     pub id: String,
@@ -111,6 +111,8 @@ pub struct Offer {
     pub class: String,
     pub maker: String,
     pub ids: Vec<String>,
+    /// The id in `makers` of the site it comes from, when it is not Windows Update.
+    pub site: Option<&'static str>,
     pub optional: bool,
     pub beta: bool,
     pub licensed: bool,
@@ -220,7 +222,8 @@ pub fn is_firmware(text: &str) -> bool {
     .any(|word| lower.contains(word))
 }
 
-fn version(text: &str) -> Option<[u32; 4]> {
+/// Two to four numbers between points.
+pub fn version(text: &str) -> Option<[u32; 4]> {
     let mut parts = [0; 4];
     let mut count = 0;
     for part in text.split('.') {
@@ -304,7 +307,7 @@ impl Candidate {
     }
 }
 
-/// What Windows Update answered, with the devices it was compared with.
+/// What is offered, with the devices it was compared with.
 #[derive(Default, Clone, Debug)]
 pub struct Scan {
     pub devices: Vec<Device>,
@@ -316,6 +319,11 @@ pub struct Scan {
 }
 
 impl Scan {
+    /// The device an offer is for.
+    pub fn device_of(&self, offer: usize) -> Option<&Device> {
+        self.devices.get(self.offers.get(offer)?.device?)
+    }
+
     /// The offers these keys stand for, or `None` unless every one of them is allowed, once, on a
     /// device of its own.
     pub fn plan(&self, keys: &[String]) -> Option<Vec<usize>> {

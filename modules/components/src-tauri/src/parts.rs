@@ -34,7 +34,8 @@ use crate::hardware::{
 };
 use crate::policy::Device;
 use crate::smbios;
-use crate::system::{registry_number, registry_text, text};
+use crate::sources::Pc;
+use crate::system::{registry_keys, registry_number, registry_text, text};
 use crate::{bios, makers, places};
 
 /// Where Windows keeps the settings of each driver.
@@ -65,6 +66,45 @@ fn processor() -> Processor {
         threads: unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } as usize,
         megahertz: registry_number(key, "~MHz").unwrap_or(0) as u32,
     }
+}
+
+/// What the makers need to know to find the drivers of this PC.
+pub fn pc(devices: &[Device]) -> Pc<'_> {
+    let board = board();
+    let windows = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = registry_text(windows, "CurrentBuildNumber").parse::<u32>();
+    let radeon = devices
+        .iter()
+        .filter(|device| device.class.eq_ignore_ascii_case("Display"))
+        .map(|device| format!(r"{DRIVERS}\{}", device.driver))
+        .map(|key| registry_text(&key, "RadeonSoftwareVersion"))
+        .find(|version| !version.is_empty());
+    Pc {
+        devices,
+        processor: processor().name,
+        maker: makers::of_board(&board.maker).map(|maker| maker.id),
+        model: board.model,
+        eleven: build.is_ok_and(|build| build >= 22_000),
+        adrenalin: radeon.unwrap_or_default(),
+        chipset: program_version("AMD Chipset Software"),
+    }
+}
+
+/// The version of an installed program, as Windows lists it, or empty.
+fn program_version(name: &str) -> String {
+    [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    ]
+    .iter()
+    .flat_map(|list| {
+        registry_keys(list)
+            .into_iter()
+            .map(move |key| format!(r"{list}\{key}"))
+    })
+    .find(|key| registry_text(key, "DisplayName").trim() == name)
+    .map(|key| registry_text(&key, "DisplayVersion"))
+    .unwrap_or_default()
 }
 
 fn cores() -> usize {

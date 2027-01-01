@@ -30,7 +30,15 @@ use crate::transaction::Status;
 /// Far more than any PC has. Only there so a faulty driver cannot keep it going for ever.
 const MOST_DEVICES: u32 = 16_384;
 
-struct List(HDEVINFO);
+pub struct List(pub HDEVINFO);
+
+impl List {
+    /// A list to open devices in.
+    pub fn empty() -> Option<Self> {
+        let list = unsafe { SetupDiCreateDeviceInfoList(null(), null_mut()) };
+        (list != -1).then_some(Self(list))
+    }
+}
 
 impl Drop for List {
     fn drop(&mut self) {
@@ -38,7 +46,7 @@ impl Drop for List {
     }
 }
 
-fn empty_node() -> SP_DEVINFO_DATA {
+pub fn empty_node() -> SP_DEVINFO_DATA {
     SP_DEVINFO_DATA {
         cbSize: size_of::<SP_DEVINFO_DATA>() as u32,
         ..Default::default()
@@ -181,11 +189,7 @@ pub fn present() -> Option<Vec<Device>> {
 
 /// Puts back the driver Windows kept from before. Answers whether it has to be restarted.
 pub fn go_back(device: &Device) -> Result<bool, Status> {
-    let list = unsafe { SetupDiCreateDeviceInfoList(null(), null_mut()) };
-    if list == -1 {
-        return Err(Status::Return);
-    }
-    let list = List(list);
+    let list = List::empty().ok_or(Status::Return)?;
     let mut node = Node(&list, empty_node());
     let id = wide(&device.id);
     if unsafe { SetupDiOpenDeviceInfoW(list.0, id.as_ptr(), null_mut(), 0, &mut node.1) } == 0 {

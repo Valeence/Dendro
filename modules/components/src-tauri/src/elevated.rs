@@ -1,9 +1,9 @@
 //! The side of the module that runs as administrator, for one operation, then ends.
 //!
 //! Any program of the user could start it, or change what it is asked. So it believes nothing but
-//! the shape of the request: it asks Windows Update and Windows again, and only acts when what it
-//! finds itself has the very key that was confirmed. The worst a changed request can do is to pick
-//! another driver that Windows Update offers for this PC and that the rules allow.
+//! the shape of the request: it asks Windows, Windows Update and ASUS again, and only acts when what
+//! it finds itself has the very key that was confirmed. The worst a changed request can do is to
+//! pick another driver that is offered for this PC and that the rules allow.
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -27,12 +27,18 @@ use windows_sys::Win32::System::LibraryLoader::{
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
 
+use crate::policy::{Candidate, Scan};
+use crate::realtek::package::Prepared;
+use crate::realtek::{self, Package};
+use crate::sources::{asus, Sites};
 use crate::system::{backup_folder, system_folder, wide};
 use crate::transaction::{self, Engine, Progress, Report, Request, Status, Step, Task};
 use crate::wua::Session;
-use crate::{devices, games};
+use crate::{devices, games, parts, web};
 
 pub const PROGRESS_FILE: &str = "progress.txt";
+/// Where the packages of ASUS are, until the end of the operation.
+const PACKAGES: &str = "Packages";
 
 /// An INF is a small text file.
 const LARGEST_INF: u64 = 32 * 1024 * 1024;
@@ -130,11 +136,12 @@ impl Folder {
     }
 
     fn close(self, keep: bool) {
-        let _ = if keep {
-            fs::remove_file(self.0.join(PROGRESS_FILE))
+        if keep {
+            let _ = fs::remove_dir_all(self.0.join(PACKAGES));
+            let _ = fs::remove_file(self.0.join(PROGRESS_FILE));
         } else {
-            fs::remove_dir_all(self.0)
-        };
+            let _ = fs::remove_dir_all(self.0);
+        }
     }
 }
 
@@ -176,6 +183,16 @@ fn holds_all(folder: &Path, originals: &[PathBuf]) -> bool {
 struct Windows<'a> {
     session: Session,
     folder: &'a Folder,
+    scan: &'a Scan,
+    /// Those of ASUS, whose offers come after those of Windows Update.
+    packages: Vec<(Package, Option<Prepared>)>,
+}
+
+impl Windows<'_> {
+    /// The place of an offer among the packages of ASUS, if it is one.
+    fn package(&self, index: usize) -> Option<usize> {
+        index.checked_sub(self.scan.offers.len() - self.packages.len())
+    }
 }
 
 impl Engine for Windows<'_> {
@@ -189,16 +206,38 @@ impl Engine for Windows<'_> {
         self.session.ready()
     }
     fn current(&mut self, index: usize, key: &str) -> bool {
-        self.session.current(index, key)
+        if self.package(index).is_none() {
+            return self.session.current(index, key);
+        }
+        let offer = self.scan.offers[index].offer.clone();
+        devices::present().is_some_and(|devices| {
+            let candidate = Candidate::assess(offer, &devices);
+            candidate.allowed() && candidate.key == key
+        })
     }
     fn backup(&mut self, packages: &[String]) -> bool {
         self.folder.back_up(packages)
     }
     fn download(&mut self, index: usize) -> bool {
-        self.session.download(index).unwrap_or(false)
+        let Some(place) = self.package(index) else {
+            return self.session.download(index).unwrap_or(false);
+        };
+        let Some(device) = self.scan.device_of(index) else {
+            return false;
+        };
+        let folder = self.folder.0.join(PACKAGES).join(place.to_string());
+        let (package, prepared) = &mut self.packages[place];
+        *prepared = Prepared::new(package, device, &folder);
+        prepared.is_some()
     }
     fn install(&mut self, index: usize) -> (bool, bool) {
-        self.session.install(index).unwrap_or((false, false))
+        let Some(place) = self.package(index) else {
+            return self.session.install(index).unwrap_or((false, false));
+        };
+        match (&self.packages[place].1, self.scan.device_of(index)) {
+            (Some(prepared), Some(device)) => prepared.install(device),
+            _ => (false, false),
+        }
     }
 }
 
@@ -207,12 +246,39 @@ fn install(folder: &Folder, keys: &[String]) -> Report {
         let scan = session.search()?;
         Ok((session, scan))
     });
-    match found {
-        Ok((_, scan)) if scan.partial => Report::failure(Status::Search),
-        Ok((_, scan)) if scan.restart => Report::failure(Status::Busy),
-        Ok((session, scan)) => transaction::install(&mut Windows { session, folder }, &scan, keys),
-        Err(_) => Report::failure(Status::Search),
+    let Ok((session, mut scan)) = found else {
+        return Report::failure(Status::Search);
+    };
+    if scan.partial {
+        return Report::failure(Status::Search);
     }
+    if scan.restart {
+        return Report::failure(Status::Busy);
+    }
+    // ASUS is only asked when Windows Update does not have everything.
+    let packages = if scan.plan(keys).is_none() {
+        add_packages(&mut scan)
+    } else {
+        Vec::new()
+    };
+    let mut engine = Windows {
+        session,
+        folder,
+        scan: &scan,
+        packages: packages.into_iter().map(|one| (one, None)).collect(),
+    };
+    transaction::install(&mut engine, &scan, keys)
+}
+
+fn add_packages(scan: &mut Scan) -> Vec<Package> {
+    let (files, model) = {
+        let pc = parts::pc(&scan.devices);
+        if !realtek::is_known(&pc) {
+            return Vec::new();
+        }
+        (asus::all(&pc, &Sites::new(&web::read)), pc.model)
+    };
+    realtek::add(scan, &files, &model)
 }
 
 fn go_back(folder: &Folder, key: &str) -> Report {

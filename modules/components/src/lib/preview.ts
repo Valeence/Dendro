@@ -1,7 +1,7 @@
 // What a browser shows, where there is no PC to read. `?state=` starts from one of the states below,
 // `?hardware=empty` is a PC that says nothing about itself, and
 // `?hardware=asus` has the motherboard whose BIOS Dendro can look up.
-import type { Entry, Found, Hardware, Installed, Offer, Outcome, Place, Published, State, Step } from './components';
+import type { Component, Entry, Found, Hardware, Installed, Offer, Outcome, Place, Published, State, Step } from './components';
 
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const GB = 1024 ** 3;
@@ -100,12 +100,58 @@ const offer = (place: number, device: string, maker: string, from: string, to: s
   device,
   place,
   maker,
+  site: null,
   from,
   to,
   optional: true,
   reason: null,
   ...more,
 });
+const line = (part: Component['part'], name: string, place: number | null, more: Partial<Component>): Component => ({
+  part,
+  name,
+  place,
+  site: null,
+  from: '',
+  to: '',
+  date: '',
+  standing: 'windows',
+  page: !!more.site,
+  ...more,
+});
+const components: Component[] = [
+  line('graphics', 'NVIDIA GeForce RTX 4070 SUPER', 0, {
+    site: 'nvidia',
+    from: '591.00',
+    to: '621.47',
+    date: '2026-12-16',
+    standing: 'newer',
+  }),
+  line('graphics', 'Intel UHD Graphics 770', 5, {
+    site: 'intel',
+    from: '32.0.101.7082',
+    to: '32.0.101.7082',
+    date: '2026-07-08',
+    standing: 'current',
+  }),
+  line('chipset', 'Intel Z790', null, { site: 'msi', standing: 'look' }),
+  line('ethernet', 'Intel Ethernet Controller I226-V', 6, {
+    site: 'intel',
+    from: '2.1.4.3',
+    to: '2.1.5.7',
+    date: '2026-11-04',
+    standing: 'newer',
+  }),
+  line('wifi', 'Intel Wi-Fi 6E AX211 160MHz', 1, {
+    site: 'intel',
+    from: '23.90.0.4',
+    to: '23.140.0.3',
+    date: '2026-10-20',
+    standing: 'newer',
+  }),
+  line('bluetooth', 'Intel Wireless Bluetooth', 2, { site: 'intel', from: '23.90.0.8', standing: 'silent' }),
+  line('sound', 'Realtek USB Audio', 4, { site: 'msi', from: '6.4.0.2421', standing: 'look' }),
+];
 const refused = { key: '', optional: true };
 const found: Found = {
   offers: [
@@ -117,10 +163,40 @@ const found: Found = {
     offer(3, 'Intel(R) Management Engine Interface', 'Intel', '2406.5.5.0', '2433.6.3.0', { ...refused, reason: 'sensitive' }),
     offer(4, 'Realtek USB Audio', 'Realtek', '6.4.0.2421', '6.4.0.2380', { ...refused, reason: 'older' }),
   ],
+  components,
   missing: ['SM Bus Controller'],
   partial: false,
   restart: false,
 };
+const upToDate = components.map((item) => ({ ...item, from: item.to, standing: 'current' as const })).filter((item) => item.to);
+/** With the board whose Realtek drivers Dendro can install. */
+const withAsus: Found = {
+  ...found,
+  offers: [
+    offer(1, 'Realtek 8922AE WiFi 7 PCI-E NIC', 'Realtek', '6102.24.1.0', '6102.24.9.0', { site: 'asus' }),
+    offer(7, 'Realtek Gaming 2.5GbE Family Controller', 'Realtek', '1125.1.0.0', '1125.9.0.0', { site: 'asus' }),
+  ],
+  components: [
+    components[0],
+    line('chipset', 'AMD B850', null, { site: 'amd', to: '8.1.2.3', date: '2026-11-26', standing: 'latest' }),
+    line('ethernet', 'Realtek Gaming 2.5GbE Family Controller', 7, {
+      site: 'asus',
+      from: '1125.1.0.0',
+      to: '1125.9.0.0',
+      date: '2026-12-18',
+      standing: 'newer',
+    }),
+    line('wifi', 'Realtek 8922AE WiFi 7 PCI-E NIC', 1, {
+      site: 'asus',
+      from: '6102.24.1.0',
+      to: '6102.24.9.0',
+      date: '2026-08-04',
+      standing: 'newer',
+    }),
+  ],
+  missing: [],
+};
+const answer = query.get('hardware') === 'asus' ? withAsus : found;
 const installed: Installed[] = [...hardware.graphics, ...hardware.network, ...hardware.sound].map((item, index) => ({
   key: `driver-${index}`,
   name: item.name,
@@ -173,14 +249,15 @@ const idle: State = {
 };
 const ended = (patch: Partial<Outcome>): Outcome => ({ kind: 'install', status: 'done', done: 2, of: 2, restart: false, ...patch });
 const starts: Record<string, Partial<State>> = {
-  found: { found },
-  none: { found: { offers: [], missing: [], partial: false, restart: false } },
+  found: { found: answer },
+  none: { found: { offers: [], components: upToDate, missing: [], partial: false, restart: false } },
+  nothing: { found: { offers: [], components: [], missing: [], partial: false, restart: false } },
   only: { found: { ...found, offers: found.offers.filter((item) => item.reason) } },
   partial: { found: { ...found, partial: true } },
   restart: { found: { ...found, restart: true } },
   searching: { phase: 'searching' },
   failed: { failure: { cause: 'connection', code: 0x8024402c } },
-  service: { failure: { cause: 'service', code: 0x8024002e } },
+  service: { found: { ...found, offers: [], missing: [] }, failure: { cause: 'service', code: 0x8024002e } },
   installing: { phase: 'installing', progress: { step: 'download', at: 1, of: 2 } },
   returning: { phase: 'returning', progress: { step: 'install', at: 0, of: 0 } },
   done: { outcome: ended({ status: 'restart', restart: true }) },
@@ -232,10 +309,10 @@ export const preview = {
     hardware: () => Promise.resolve({ empty: nothing, asus }[query.get('hardware') ?? ''] ?? hardware),
     search: async () => {
       change({ phase: 'searching', outcome: null, failure: null });
-      void wait(1600).then(() => change({ phase: 'idle', found }));
+      void wait(1600).then(() => change({ phase: 'idle', found: answer }));
     },
     install: async (keys: string[]) => {
-      const rows = found.offers
+      const rows = answer.offers
         .filter(({ key }) => keys.includes(key))
         .map((item): Entry => ({
           at: now(),
@@ -256,6 +333,7 @@ export const preview = {
       ]);
     },
     openBackup: (_folder: string) => Promise.resolve(),
+    page: (_index: number, _language: string) => Promise.resolve(),
     support: (_maker: string, _language: string) => Promise.resolve(),
     biosSearch: () => wait(900).then(() => published),
     biosPlaces: () => Promise.resolve(places),

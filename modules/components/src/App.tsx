@@ -10,6 +10,7 @@ import { PartView } from './PartView';
 import { IconBoard, IconChip, IconDisk, IconGraphics, IconMemory, IconNetwork, IconProcessor } from './icons';
 import { components, watchComponents, type Hardware, type Problem, type State } from './lib/components';
 import { PARTS, describe, summary, type PartId } from './lib/parts';
+import { isCurrent } from './lib/format';
 import { texts, type Texts } from './lib/texts';
 
 const ICONS: Record<PartId, React.ComponentType<{ size?: number }>> = {
@@ -184,7 +185,11 @@ const status = ({ phase, found, failure }: State, t: Texts) => {
   if (failure || found?.partial) return t.toRetry;
   if (!found) return t.idle;
   if (found.restart) return t.toRestart;
-  const count = new Set(found.offers.filter((offer) => offer.key).map((offer) => offer.place)).size;
+  const offers = found.offers.filter((offer) => offer.key);
+  const newer = found.components.filter(
+    (component) => component.standing === 'newer' && !offers.some((offer) => offer.place === component.place),
+  );
+  const count = new Set(offers.map((offer) => offer.place)).size + newer.length;
   if (count) return t.toInstall(count);
-  return found.offers.length || found.missing.length ? t.nothingHere : t.upToDate;
+  return isCurrent(found) ? t.upToDate : t.toLook;
 };

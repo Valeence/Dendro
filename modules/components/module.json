@@ -1,16 +1,16 @@
 {
   "id": "components",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "protocol": 1,
   "exe": "DendroComponents.exe",
   "fr": {
     "title": "Composants",
     "tag": "Matériel, pilotes et BIOS",
-    "body": "Regarde ce que contient ton PC et mets ses pilotes à jour avec Windows Update, en gardant une copie des anciens. Redémarre aussi le PC dans son BIOS."
+    "body": "Regarde ce que contient ton PC et cherche le pilote de chaque composant, dans Windows Update et chez les fabricants. Une copie des anciens est gardée. Redémarre aussi le PC dans son BIOS."
   },
   "en": {
     "title": "Components",
     "tag": "Hardware, drivers and BIOS",
-    "body": "See what is inside your PC and update its drivers through Windows Update, keeping a copy of the previous ones. Also restarts the PC into its BIOS."
+    "body": "See what is inside your PC and look for the driver of each component, in Windows Update and with its maker. A copy of the previous ones is kept. Also restarts the PC into its BIOS."
   }
 }

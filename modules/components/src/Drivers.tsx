@@ -4,9 +4,9 @@ import { BusyCube, Button, Segmented, TextButton, cx } from '@dendro/components/
 import type { Language } from '@dendro/lib/hub';
 import { Confirm, type Question } from './Confirm';
 import { Operation } from './Operation';
-import { MOST, components, type Found, type Offer, type Outcome, type State } from './lib/components';
-import { dayAndTime, driverVersion, longDate, plain } from './lib/format';
-import type { Texts } from './lib/texts';
+import { MOST, components, type Component, type Found, type Offer, type Outcome, type State } from './lib/components';
+import { dayAndTime, driverVersion, isCurrent, isOffered, longDate, plain } from './lib/format';
+import { makers, type Texts } from './lib/texts';
 
 interface DriversProps {
   t: Texts;
@@ -64,11 +64,13 @@ export const Drivers = ({ t, language, state, chosen, onChoose, run }: DriversPr
           {state.outcome && phase === 'idle' && <Result t={t} outcome={state.outcome} />}
           <Search
             t={t}
+            language={language}
             state={state}
             offers={offers}
             chosen={chosenOffers}
             onChoose={(list) => onChoose(list.map((offer) => offer.key))}
             onSearch={search}
+            onPage={(index) => run(components.page(index, language))}
             onInstall={(from) =>
               ask(
                 {
@@ -203,16 +205,19 @@ const Message = (props: { icon: React.ReactNode; title: string; text: string; ch
 
 interface SearchProps {
   t: Texts;
+  language: Language;
   state: State;
   /** Those that can be installed. */
   offers: Offer[];
   chosen: Offer[];
   onChoose: (offers: Offer[]) => void;
   onSearch: () => void;
+  /** Opens the page of a component, from its place in the list. */
+  onPage: (index: number) => void;
   onInstall: (from: Element) => void;
 }
 
-const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: SearchProps) => {
+const Search = ({ t, language, state, offers, chosen, onChoose, onSearch, onPage, onInstall }: SearchProps) => {
   const { phase, found, failure, outcome } = state;
   const again = (
     <Button icon={<IconRetry size={15} />} onClick={onSearch}>
@@ -222,14 +227,16 @@ const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: Sea
   if (phase === 'searching') {
     return <Message icon={<BusyCube />} title={t.searchingTitle} text={t.searchingHint} />;
   }
-  if (failure) {
-    const code = `0x${failure.code.toString(16).toUpperCase().padStart(8, '0')}`;
+  // What the makers answered is worth showing whatever Windows Update says.
+  const known = !!found?.components.length;
+  const code = failure?.code ? t.code(`0x${failure.code.toString(16).toUpperCase().padStart(8, '0')}`) : '';
+  if (failure && !known) {
     return (
       <Message icon={<IconWarning size={20} />} title={t.failed} text={t.causes[failure.cause]}>
         <Button variant="primary" icon={<IconRetry size={15} />} onClick={onSearch}>
           {t.retry}
         </Button>
-        {failure.code !== 0 && <small>{t.code(code)}</small>}
+        {code && <small>{code}</small>}
       </Message>
     );
   }
@@ -242,19 +249,27 @@ const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: Sea
       </Message>
     );
   }
-  if (found.restart || found.partial) {
+  const notice = failure
+    ? [t.windowsFailed, [t.causes[failure.cause], code].filter(Boolean).join(' ')]
+    : found.restart
+      ? [t.restart, t.restartHint]
+      : found.partial
+        ? [t.partial, t.partialHint]
+        : null;
+  if (notice && !known) {
     return (
       <Message
         icon={<IconWarning size={20} />}
-        title={found.restart ? t.restart : t.partial}
-        text={found.restart ? t.restartHint : t.partialHint}
+        title={notice[0]}
+        text={notice[1]}
       >
         {again}
       </Message>
     );
   }
-  const aside = asideOf(found, t);
-  if (!offers.length && !aside.length) {
+  const aside = notice ? [] : asideOf(found, t);
+  const { newer, others } = sorted(found, offers);
+  if (!offers.length && !aside.length && !known) {
     return (
       <Message icon={<IconCheck size={20} />} title={t.none} text={t.noneHint}>
         {again}
@@ -271,9 +286,20 @@ const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: Sea
   const full = chosen.length >= MOST;
   return (
     <>
+      {notice && (
+        <div className="dk-result" role="status">
+          <IconWarning size={18} />
+          <div>
+            <strong>{notice[0]}</strong>
+            <p>{notice[1]}</p>
+          </div>
+        </div>
+      )}
       <div className="dm-scroll">
         <div className="dk-rows">
-          {offers.length === 0 && <p className="dk-quiet">{t.nothingHere}</p>}
+          {offers.length === 0 && !notice && (
+            <p className="dk-quiet">{isCurrent(found) ? t.allCurrent : t.nothingHere}</p>
+          )}
           {offers.map((offer) => {
             const checked = chosen.includes(offer);
             const replaces = chosen.some((other) => other.place === offer.place);
@@ -290,12 +316,26 @@ const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: Sea
                 </span>
                 <span className="dm-row__text">
                   <strong>{nameOf(offer, t)}</strong>
-                  <small>{change(offer, t)}</small>
+                  <small>
+                    {change(offer, t)} · {offer.site ? makers[offer.site] : t.windows}
+                  </small>
                 </span>
                 {offer.optional && <span className="dk-mark">{t.optional}</span>}
               </label>
             );
           })}
+          {newer.length > 0 && <h3 className="dk-aside">{t.byMaker}</h3>}
+          {newer.map(({ component, index }) => (
+            <Line key={index} t={t} component={component} onPage={() => onPage(index)}>
+              {[`${component.from} → ${component.to}`, longDate(component.date, language)].filter(Boolean).join(' · ')}
+            </Line>
+          ))}
+          {others.length > 0 && <h3 className="dk-aside">{offers.length || newer.length ? t.otherComponents : t.allComponents}</h3>}
+          {others.map(({ component, index }) => (
+            <Line key={index} t={t} component={component} onPage={needsLook(component) ? () => onPage(index) : undefined}>
+              {[component.from, standingOf(component, t)].filter(Boolean).join(' · ')}
+            </Line>
+          ))}
           {aside.length > 0 && <h3 className="dk-aside">{t.setAside}</h3>}
           {aside.map(([name, why], index) => (
             <div className="dm-row dk-row--aside" key={index}>
@@ -318,6 +358,47 @@ const Search = ({ t, state, offers, chosen, onChoose, onSearch, onInstall }: Sea
       </footer>
     </>
   );
+};
+
+interface LineProps {
+  t: Texts;
+  component: Component;
+  onPage?: () => void;
+  children: string;
+}
+
+/** A component, and the page of its maker when there is something to do there. */
+const Line = ({ t, component, onPage, children }: LineProps) => (
+  <div className="dm-row">
+    <div className="dm-row__text">
+      <strong>{plain(component.name) || t.unnamed}</strong>
+      <small>
+        {t.kinds[component.part]} · {children}
+      </small>
+    </div>
+    {onPage && component.page && <TextButton onClick={onPage}>{t.openSite(makers[component.site ?? ''])}</TextButton>}
+  </div>
+);
+
+const needsLook = ({ standing }: Component) => standing === 'latest' || standing === 'silent' || standing === 'look';
+
+const standingOf = ({ standing, site, to }: Component, t: Texts) => {
+  const maker = makers[site ?? ''];
+  if (standing === 'latest') return t.latest(maker, to);
+  if (standing === 'silent') return t.silent(maker);
+  if (standing === 'look') return t.look(maker);
+  return standing === 'windows' ? t.onlyWindows : t.current;
+};
+
+/** The components to update on the site of their maker, then the others. Those already offered are left out. */
+const sorted = (found: Found, offers: Offer[]) => {
+  const lines = found.components
+    .map((component, index) => ({ component, index }))
+    .filter(({ component }) => !offers.some((offer) => isOffered(component, offer)));
+  return {
+    newer: lines.filter(({ component }) => component.standing === 'newer'),
+    others: lines.filter(({ component }) => component.standing !== 'newer'),
+  };
 };
 
 /** What cannot be installed from here, and why. */

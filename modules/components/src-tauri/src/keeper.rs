@@ -9,9 +9,10 @@ use tauri::{AppHandle, Emitter, Manager, State as Managed};
 use crate::hardware::Hardware;
 use crate::journal::{records, Journal, Kind, Record};
 use crate::policy::{Device, Reason, Scan};
+use crate::sources::{asus, Line, Part, Sites, Standing};
 use crate::transaction::{Progress, Report, Request, Status, Step, Task};
 use crate::wua::{Failure, Session};
-use crate::{devices, launch, makers, parts, system};
+use crate::{devices, launch, makers, parts, realtek, sources, system, web};
 
 const EVENT: &str = "components-state";
 
@@ -34,16 +35,35 @@ struct Offered {
     /// The same number for two offers means the same device, which takes only one of them.
     place: Option<usize>,
     maker: String,
+    /// The id of a maker when it does not come from Windows Update.
+    site: Option<&'static str>,
     from: String,
     to: String,
     optional: bool,
     reason: Option<Reason>,
 }
 
+/// What is known of the driver of a component, from those who make it.
+#[derive(Clone, Serialize)]
+struct Component {
+    part: Part,
+    name: String,
+    /// The same number as in the offers for this device.
+    place: Option<usize>,
+    site: Option<&'static str>,
+    from: String,
+    to: String,
+    date: String,
+    standing: Standing,
+    /// Whether `components_page` can open something.
+    page: bool,
+}
+
 /// What the last search found.
 #[derive(Clone, Serialize)]
 struct Found {
     offers: Vec<Offered>,
+    components: Vec<Component>,
     /// Devices without a driver, for which nothing can be installed from here.
     missing: Vec<String>,
     partial: bool,
@@ -114,12 +134,14 @@ struct Inner {
     state: State,
     /// The devices and offers the page is looking at.
     scan: Scan,
+    /// The components the page is looking at, in the same order.
+    lines: Vec<Line>,
     journal: Journal,
 }
 
 pub struct Keeper(Mutex<Inner>);
 
-fn found(scan: &Scan) -> Found {
+fn found(scan: &Scan, lines: &[Line]) -> Found {
     let covered = |index| {
         scan.offers
             .iter()
@@ -138,11 +160,29 @@ fn found(scan: &Scan) -> Found {
                     device: text(|device| &device.name).unwrap_or_default(),
                     place: candidate.device,
                     maker: candidate.offer.maker.clone(),
+                    site: candidate.offer.site,
                     from: text(|device| &device.version).unwrap_or_default(),
                     to: candidate.offer.version().unwrap_or_default().to_owned(),
                     optional: candidate.offer.optional,
                     reason: candidate.reason,
                 }
+            })
+            .collect(),
+        components: lines
+            .iter()
+            .map(|line| Component {
+                part: line.part,
+                name: line.name.clone(),
+                place: scan
+                    .devices
+                    .iter()
+                    .position(|device| device.id.eq_ignore_ascii_case(&line.device)),
+                site: line.site,
+                from: line.from.clone(),
+                to: line.to.clone(),
+                date: line.date.clone(),
+                standing: line.standing,
+                page: line.page.is_some(),
             })
             .collect(),
         missing: scan
@@ -180,6 +220,7 @@ impl Keeper {
                 ..Default::default()
             },
             scan: Scan::default(),
+            lines: Vec::new(),
             journal,
         }))
     }
@@ -267,6 +308,7 @@ fn operate(app: AppHandle, task: Task) {
             inner.state.history = inner.journal.records().to_vec();
             inner.state.found = None;
             inner.scan = Scan::default();
+            inner.lines.clear();
         }
         if let Some(devices) = devices {
             inner.state.installed = installed(&devices);
@@ -299,24 +341,75 @@ pub fn components_hardware(app: AppHandle, keeper: Managed<Keeper>) -> Hardware 
     hardware
 }
 
+/// What the makers answered.
+#[derive(Default)]
+struct Asked {
+    devices: Vec<Device>,
+    lines: Vec<Line>,
+    /// What ASUS has for the board whose drivers can be installed from here, and its model.
+    files: Vec<asus::File>,
+    model: String,
+}
+
+fn ask_makers() -> Asked {
+    let devices = devices::present().unwrap_or_default();
+    let pc = parts::pc(&devices);
+    let sites = Sites::new(&web::read);
+    let lines = sources::search(&pc, &sites);
+    let files = if realtek::is_known(&pc) {
+        asus::all(&pc, &sites)
+    } else {
+        Vec::new()
+    };
+    let model = pc.model;
+    Asked {
+        devices,
+        lines,
+        files,
+        model,
+    }
+}
+
+/// Asks Windows Update and the makers at the same time, because both take a while. One of them
+/// failing takes nothing away from the other.
+fn look() -> (Result<Scan, Failure>, Asked) {
+    std::thread::scope(|scope| {
+        let makers = scope.spawn(ask_makers);
+        let scan = Session::open().and_then(|mut session| session.search());
+        let asked = makers.join().unwrap_or_default();
+        let scan = scan.map(|mut scan| {
+            realtek::add(&mut scan, &asked.files, &asked.model);
+            scan
+        });
+        (scan, asked)
+    })
+}
+
 #[tauri::command]
 pub fn components_search(app: AppHandle, keeper: Managed<Keeper>) -> Result<(), Problem> {
     keeper.begin(&app, Phase::Searching)?;
     std::thread::spawn(move || {
-        let result = Session::open().and_then(|mut session| session.search());
+        let (result, asked) = look();
         app.state::<Keeper>().change(&app, |inner| {
             inner.state.phase = Phase::Idle;
             match result {
                 Ok(scan) => {
-                    inner.state.found = Some(found(&scan));
+                    inner.state.found = Some(found(&scan, &asked.lines));
                     inner.state.installed = installed(&scan.devices);
                     inner.scan = scan;
                 }
                 Err(failure) => {
-                    inner.state.found = None;
+                    let scan = Scan {
+                        devices: asked.devices,
+                        ..Default::default()
+                    };
+                    inner.state.found =
+                        (!asked.lines.is_empty()).then(|| found(&scan, &asked.lines));
                     inner.state.failure = Some(failure);
+                    inner.scan = scan;
                 }
             }
+            inner.lines = asked.lines;
         });
     });
     Ok(())
@@ -370,6 +463,23 @@ pub fn components_open_backup(keeper: Managed<Keeper>, folder: String) -> Result
 pub fn components_support(maker: String, language: String) -> Result<(), Problem> {
     makers::by_id(&maker)
         .filter(|maker| system::open_page(maker.page(&language)))
+        .map(|_| ())
+        .ok_or(Problem::Open)
+}
+
+/// Opens the page a component was found on. `index` is its place in the list.
+#[tauri::command(async)]
+pub fn components_page(
+    keeper: Managed<Keeper>,
+    index: usize,
+    language: String,
+) -> Result<(), Problem> {
+    let page = keeper
+        .lock()
+        .lines
+        .get(index)
+        .and_then(|line| line.page.clone());
+    page.filter(|page| system::open_page(page.address(&language)))
         .map(|_| ())
         .ok_or(Problem::Open)
 }

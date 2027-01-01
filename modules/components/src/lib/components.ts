@@ -64,14 +64,37 @@ export interface Offer {
   /** Two offers with the same number are for the same device, which takes only one of them. */
   place: number | null;
   maker: string;
+  /** Null when it comes from Windows Update. */
+  site: string | null;
   from: string;
   to: string;
   optional: boolean;
   reason: Reason | null;
 }
 
+/** What is known of the driver of a component, from those who make it. */
+export interface Component {
+  part: 'graphics' | 'chipset' | 'ethernet' | 'wifi' | 'bluetooth' | 'sound';
+  name: string;
+  /** The same number as in an offer means the same device. */
+  place: number | null;
+  /** Which maker was asked, or where to look. */
+  site: string | null;
+  from: string;
+  to: string;
+  date: string;
+  /**
+   * `latest` is a version that cannot be compared, `silent` a site that did not answer, `look` a site
+   * Dendro cannot read, and `windows` a component only Windows Update was asked about.
+   */
+  standing: 'current' | 'newer' | 'latest' | 'silent' | 'look' | 'windows';
+  /** Whether there is a page to open. */
+  page: boolean;
+}
+
 export interface Found {
   offers: Offer[];
+  components: Component[];
   /** Devices without a driver, for which there is nothing to install. */
   missing: string[];
   partial: boolean;
@@ -133,6 +156,7 @@ export interface State {
   progress: { step: Step; at: number; of: number } | null;
   /** Null until a search, and again once something was installed. */
   found: Found | null;
+  /** Windows Update did not answer. What the makers answered may still be in `found`. */
   failure: { cause: Cause; code: number } | null;
   installed: Installed[];
   /** The latest first. */
@@ -193,6 +217,7 @@ export const components = isTauri
       goBack: (key: string) => invoke<void>('components_return', { key }),
       openBackup: (folder: string) => invoke<void>('components_open_backup', { folder }),
       support: (maker: string, language: string) => invoke<void>('components_support', { maker, language }),
+      page: (index: number, language: string) => invoke<void>('components_page', { index, language }),
       biosSearch: () => invoke<Published>('components_bios_search'),
       biosPlaces: () => invoke<Place[]>('components_bios_places'),
       biosPrepare: (version: string, letter: string) => invoke<void>('components_bios_prepare', { version, letter }),
