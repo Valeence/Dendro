@@ -1,6 +1,6 @@
 [package]
 name = "dendro"
-version = "1.0.1"
+version = "1.1.0"
 description = "Dims the screens and installs the modules of Dendro"
 license = "GPL-3.0-only"
 publish = false
