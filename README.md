@@ -103,7 +103,7 @@ Il faut [Node.js](https://nodejs.org) 24.2 ou plus récent et [Rust](https://rus
 
 ### Publier
 
-Pour répéter sans rien publier, lance **Dendro** dans [Actions](https://github.com/Valeence/Dendro/actions/workflows/release.yml) avec **Run workflow**. Tout est construit, installé, essayé puis désinstallé sur un Windows de GitHub. Les fichiers restent cinq jours sur la page de l’exécution.
+Pour répéter sans rien publier, lance **Dendro** dans [Actions](https://github.com/Valeence/Dendro/actions/workflows/release.yml) avec **Run workflow**. Tout est construit, installé, essayé puis désinstallé sur un Windows de GitHub. Les fichiers restent cinq jours sur la page de l’exécution. Pour essayer sur ton PC, télécharge-y **Dendro-essai**, décompresse-le et ouvre `Essayer.cmd`. Réinstalle ensuite la version publiée : celle d’essai ne se met pas à jour.
 
 Depuis `main`, une fois les changements envoyés :
 

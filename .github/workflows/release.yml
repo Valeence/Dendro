@@ -123,6 +123,18 @@ jobs:
           # The screen of this computer is smaller than the window of Dendro.
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           node scripts/smoke.mjs
+      - name: Dossier à essayer chez soi
+        if: github.event_name != 'push'
+        run: node scripts/trial.mjs && node scripts/trial.mjs --check
+      - name: Garder le dossier à essayer
+        if: ${{ !cancelled() && github.event_name != 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Dendro-essai
+          path: release/trial
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: Garder les images de l’essai
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
