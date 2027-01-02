@@ -12,6 +12,7 @@ pub struct Hardware {
     pub drives: Vec<Drive>,
     pub screens: Vec<Screen>,
     pub network: Vec<Card>,
+    /// With the cards that capture video, which Windows puts in the same class.
     pub sound: Vec<Card>,
 }
 
@@ -23,7 +24,7 @@ pub struct Processor {
     pub megahertz: u32,
 }
 
-/// A graphics card, a network adapter or a sound device.
+/// A graphics card, a network adapter, a sound device or a capture card.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Card {
     pub name: String,

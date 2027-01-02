@@ -74,7 +74,7 @@ export interface Offer {
 
 /** What is known of the driver of a component, from those who make it. */
 export interface Component {
-  part: 'graphics' | 'chipset' | 'ethernet' | 'wifi' | 'bluetooth' | 'sound';
+  part: 'graphics' | 'chipset' | 'ethernet' | 'wifi' | 'bluetooth' | 'sound' | 'video';
   name: string;
   /** The same number as in an offer means the same device. */
   place: number | null;

@@ -66,6 +66,7 @@ pub enum Part {
     Wifi,
     Bluetooth,
     Sound,
+    Video,
 }
 
 /// How the installed driver compares with the latest one.
@@ -372,7 +373,7 @@ fn is_wifi(device: &Device) -> bool {
         .any(|word| name.contains(word))
 }
 
-/// The network, Bluetooth and the sound.
+/// The network, Bluetooth, the sound and video capture.
 fn others(pc: &Pc, sites: &Sites) -> Vec<Line> {
     let network = of_class(pc, "Net", &["PCI", "USB", "SD", "PCMCIA"]).map(|device| {
         let wifi = is_wifi(device);
@@ -380,8 +381,10 @@ fn others(pc: &Pc, sites: &Sites) -> Vec<Line> {
     });
     let bluetooth =
         of_class(pc, "Bluetooth", &["PCI", "USB"]).map(|device| (Part::Bluetooth, device));
-    let sound = of_class(pc, "MEDIA", &["HDAUDIO", "INTELAUDIO", "USB", "PCI"])
-        .map(|device| (Part::Sound, device));
+    let sound = of_class(pc, "MEDIA", &["HDAUDIO", "INTELAUDIO", "USB", "PCI"]).map(|device| {
+        let video = device.is_video_capture();
+        (if video { Part::Video } else { Part::Sound }, device)
+    });
     let mut found: Vec<_> = network.chain(bluetooth).chain(sound).collect();
     found.sort_by_key(|(part, _)| *part as usize);
     found
@@ -396,7 +399,11 @@ fn other(part: Part, device: &Device, pc: &Pc, sites: &Sites) -> Option<Line> {
     let plugged = device.id.to_ascii_uppercase().starts_with(r"USB\") && part != Part::Bluetooth;
     let chip = match Chip::of(device) {
         // Comes with the driver of the graphics card.
-        Some(Chip::Nvidia | Chip::Amd | Chip::Intel) if part == Part::Sound => return None,
+        Some(Chip::Nvidia | Chip::Amd | Chip::Intel)
+            if matches!(part, Part::Sound | Part::Video) =>
+        {
+            return None
+        }
         // What plugs in and works with the drivers of Windows has no other.
         None | Some(Chip::Microsoft) if windows => return None,
         Some(_) if windows && plugged => return None,

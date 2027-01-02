@@ -54,6 +54,24 @@ impl Device {
             )
     }
 
+    /// Whether it captures video. Windows puts these cards in the same class as the sound, but the
+    /// PCI bus gives 01 and 03 to the sound alone.
+    pub fn is_video_capture(&self) -> bool {
+        let multimedia = |id: &String| {
+            let id = id.to_ascii_uppercase();
+            let (_, kind) = id.split_once("CC_04")?;
+            Some(!kind.starts_with("01") && !kind.starts_with("03"))
+        };
+        self.class.eq_ignore_ascii_case("MEDIA")
+            && self.id.to_ascii_uppercase().starts_with(r"PCI\")
+            && self
+                .hardware
+                .iter()
+                .chain(&self.compatible)
+                .find_map(multimedia)
+                == Some(true)
+    }
+
     pub fn has_no_driver(&self) -> bool {
         self.code == NO_DRIVER
     }

@@ -157,3 +157,34 @@ fn a_chipset_is_read_in_the_name_of_the_board() {
         assert_eq!(chipset_model(word, b"ABX").as_deref(), model, "{word}");
     }
 }
+
+#[test]
+fn a_capture_card_is_not_taken_for_sound() {
+    let card = |kind: &str| Device {
+        compatible: vec![
+            format!(r"PCI\VEN_9997&CC_{kind}00"),
+            format!(r"PCI\CC_{kind}"),
+        ],
+        ..device("MEDIA", "Card", r"PCI\VEN_9997&DEV_1", "Example", "1.0")
+    };
+    let devices = [
+        card("0400"),
+        card("0480"),
+        card("0401"),
+        card("0403"),
+        card(""),
+    ];
+    let fetch = |_: &str, _: usize| None;
+    for (device, part) in devices.iter().zip([
+        Part::Video,
+        Part::Video,
+        Part::Sound,
+        Part::Sound,
+        Part::Sound,
+    ]) {
+        let lines = search(&pc(std::slice::from_ref(device)), &Sites::new(&fetch));
+        assert!(lines
+            .iter()
+            .any(|line| line.name == "Card" && line.part == part));
+    }
+}

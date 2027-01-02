@@ -58,6 +58,7 @@ const hardware: Hardware = {
   sound: [
     card('Realtek USB Audio', 'Realtek Semiconductor Corp.', '6.4.0.2421', '2026-01-17'),
     card('NVIDIA High Definition Audio', 'NVIDIA Corporation', '1.4.5.6', '2026-08-30'),
+    card('AVerMedia Live Gamer 4K', 'AVerMedia', '2.1.0.14', '2025-10-08'),
   ],
 };
 function card(name: string, provider: string, version: string, date: string) {
@@ -151,6 +152,7 @@ const components: Component[] = [
   }),
   line('bluetooth', 'Intel Wireless Bluetooth', 2, { site: 'intel', from: '23.90.0.8', standing: 'silent' }),
   line('sound', 'Realtek USB Audio', 4, { site: 'msi', from: '6.4.0.2421', standing: 'look' }),
+  line('video', 'AVerMedia Live Gamer 4K', null, { from: '2.1.0.14', standing: 'windows' }),
 ];
 const refused = { key: '', optional: true };
 const found: Found = {

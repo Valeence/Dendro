@@ -30,7 +30,7 @@ const parts: Record<PartId, string> = {
   drives: 'Stockage',
   screens: 'Écrans',
   network: 'Réseau',
-  sound: 'Son',
+  sound: 'Son et vidéo',
 };
 const drives: Record<DriveKind, string> = {
   nvme: 'SSD NVMe',
@@ -196,6 +196,7 @@ const fr = {
     wifi: 'Wi-Fi',
     bluetooth: 'Bluetooth',
     sound: 'Son',
+    video: 'Acquisition vidéo',
   } as Record<Component['part'], string>,
   current: 'À jour',
   latest: (maker: string, version: string) => `Dernière version chez ${maker} : ${version}`,
@@ -295,7 +296,7 @@ const en: Texts = {
     drives: 'Storage',
     screens: 'Displays',
     network: 'Network',
-    sound: 'Sound',
+    sound: 'Sound and video',
   },
   drives: { nvme: 'NVMe SSD', ssd: 'SSD', disk: 'Hard drive', usb: 'USB', other: '' },
   reading: 'Reading…',
@@ -372,6 +373,7 @@ const en: Texts = {
     wifi: 'Wi-Fi',
     bluetooth: 'Bluetooth',
     sound: 'Sound',
+    video: 'Video capture',
   },
   current: 'Up to date',
   latest: (maker, version) => `Latest version from ${maker}: ${version}`,
