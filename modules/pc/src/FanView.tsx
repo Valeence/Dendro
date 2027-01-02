@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { IconEdit } from '@dendro/components/icons';
-import { Button, Segmented, cx } from '@dendro/components/ui';
+import { IconChevronLeft, IconEdit } from '@dendro/components/icons';
+import { Button, Segmented, TextButton, cx } from '@dendro/components/ui';
 import { CurveEditor } from './CurveEditor';
 import { History } from './History';
 import { Giant } from './ReadingView';
@@ -20,11 +20,18 @@ import { figure, percent } from './lib/format';
 import { pc, plainName, type Fan, type PcState, type Sample } from './lib/pc';
 import type { Texts } from './lib/texts';
 
+/** A fan that follows a curve, or a pump, is never pushed to full speed. */
+export const canLocate = ({ control }: PcState, { index, on, curve }: Fan) =>
+  !on && index !== PUMP_OUTPUT && curve !== null && curve.kind !== 'pump' && control !== 'conflict';
+
 interface FanViewProps {
   t: Texts;
   state: PcState;
   fan: Fan;
   history: Sample[];
+  /** Where it is in the tower, when it is known. */
+  place?: string;
+  onPlace?: () => void;
   /** Says what went wrong, and whether it worked. */
   run: (action: Promise<void>) => Promise<boolean>;
 }
@@ -56,7 +63,7 @@ const Watched = ({ t, state, fan, history }: FanViewProps) => (
   </section>
 );
 
-const Editor = ({ t, state, fan, saved, run }: FanViewProps & { saved: Curve }) => {
+const Editor = ({ t, state, fan, saved, place, onPlace, run }: FanViewProps & { saved: Curve }) => {
   const [draft, setDraft] = useState<Curve | null>(null);
   const [working, setWorking] = useState<'apply' | 'release' | null>(null);
   const curve = draft ?? saved;
@@ -76,6 +83,12 @@ const Editor = ({ t, state, fan, saved, run }: FanViewProps & { saved: Curve }) 
   return (
     <section className="dm-main">
       <div className="dm-scroll dp-view">
+        {place && (
+          <TextButton className="dp-back" onClick={onPlace}>
+            <IconChevronLeft size={14} />
+            {place}
+          </TextButton>
+        )}
         <header className="dp-head">
           <Name key={fan.name} t={t} fan={fan} onRename={(name) => void run(pc.rename(fan.index, name))} />
           <div className="dp-speed">
@@ -154,7 +167,7 @@ const Editor = ({ t, state, fan, saved, run }: FanViewProps & { saved: Curve }) 
             {t.release}
           </Button>
         )}
-        {!fan.on && !isPump && saved.kind !== 'pump' && !conflict && (
+        {canLocate(state, fan) && (
           <Button disabled={working !== null} onClick={() => void run(pc.locate(fan.index))}>
             {fan.locating ? t.locating : t.locate}
           </Button>

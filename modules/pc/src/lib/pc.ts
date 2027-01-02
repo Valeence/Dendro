@@ -44,6 +44,8 @@ export interface PcState {
   graphics: boolean;
   /** Whether curves are waiting for the sensors to be read. */
   waiting: boolean;
+  /** The output that runs each fan of the tower, in the order of `places` in the texts. */
+  places: (number | null)[];
 }
 
 export type Problem =
@@ -80,6 +82,7 @@ const native = {
   release: (index: number) => invoke<void>('pc_release', { index }),
   locate: (index: number) => invoke<void>('pc_locate', { index }),
   rename: (index: number, name: string) => invoke<void>('pc_rename', { index, name }),
+  place: (place: number, output: number | null) => invoke<void>('pc_place', { place, output }),
   pawnio: () => invoke<void>('pc_pawnio'),
 };
 export type Commands = typeof native;

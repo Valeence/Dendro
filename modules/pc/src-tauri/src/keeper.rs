@@ -17,7 +17,7 @@ use crate::{
     readings::{complete, Reading},
     sample::{Control, Sample},
     session::{self, Job, Request},
-    settings::{Saved, Settings},
+    settings::{former, Places, Saved, Settings},
 };
 
 const STATE: &str = "pc-state";
@@ -57,6 +57,7 @@ pub struct State {
     graphics: bool,
     /// Whether curves are waiting for the sensors to be read.
     waiting: bool,
+    places: Places,
 }
 
 /// Something that happened by itself.
@@ -112,6 +113,7 @@ impl Inner {
             pawnio: helper::pawnio(),
             graphics: live.sample.graphics().is_some(),
             waiting: self.live.is_none() && !self.settings.on().is_empty(),
+            places: self.settings.places(),
         }
     }
 }
@@ -123,9 +125,14 @@ impl Keeper {
         } else {
             Status::Missing
         };
+        let mut settings = Settings::load(&folder);
+        if settings.places.is_none() {
+            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+            settings.places = local.and_then(|local| former(&local.join(r"DendroApp\system")));
+        }
         Self {
             inner: Mutex::new(Inner {
-                settings: Settings::load(&folder),
+                settings,
                 basic: Vec::new(),
                 live: None,
                 helper,
@@ -287,6 +294,15 @@ pub async fn pc_rename(app: AppHandle, index: usize, name: String) -> Result<(),
         saved.name = name;
         settings.with(saved)
     })?;
+    tell(&app);
+    Ok(())
+}
+
+/// Says which output runs a fan of the tower.
+#[tauri::command]
+pub async fn pc_place(app: AppHandle, place: usize, output: Option<usize>) -> Result<(), Problem> {
+    app.state::<Keeper>()
+        .change(|settings| settings.placed(place, output))?;
     tell(&app);
     Ok(())
 }

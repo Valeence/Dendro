@@ -139,6 +139,109 @@
   content: "";
 }
 
+/* --- Tower --- */
+.dp-tower[hidden] {
+  display: none;
+}
+.dp-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(closest-side, #1d1d1b, var(--bg));
+}
+.dp-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.dp-stage.is-over canvas {
+  cursor: pointer;
+}
+.dp-stage.is-held canvas {
+  cursor: grabbing;
+}
+.dp-stage .dp-tip {
+  padding: 40px;
+  margin: 0;
+}
+/* What is pointed at. The click goes to the tower, and the keyboard to the label. */
+.dp-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  outline-offset: 2px;
+  background: rgba(var(--bg-rgb), 0.86);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s linear;
+}
+.dp-label.is-shown {
+  opacity: 1;
+}
+.dp-label small {
+  display: block;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+.dp-hint {
+  color: var(--text-2);
+}
+.dp-link {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  animation: dc-rise 0.5s var(--out) backwards;
+}
+.dp-link__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dp-link__text {
+  flex: 1;
+  min-width: 0;
+}
+.dp-link__text strong,
+.dp-link__text small {
+  display: block;
+}
+.dp-link__text strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.dp-link__text small {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dp-outputs {
+  flex-wrap: wrap;
+}
+.dp-outputs small {
+  margin-left: 7px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.dp-view > .dp-back {
+  align-self: flex-start;
+  margin: -14px 0 8px;
+}
+
 /* --- Graphs --- */
 .dp-history,
 .dp-curve {

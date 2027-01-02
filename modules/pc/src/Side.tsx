@@ -6,33 +6,53 @@ import { figure, mainMeasure, type Figure } from './lib/format';
 import { plainName, type Fan, type PcState } from './lib/pc';
 import type { Texts } from './lib/texts';
 
+/** What is chosen when it is neither a reading nor a fan. */
+export const TOWER = 'tower';
+
 export const fanName = (t: Texts, { index, name, curve }: Fan) => {
   if (curve) return name || t.fanName(index, index === PUMP_OUTPUT);
   return t.knownFan(name) || t.fanName(index, false);
 };
+
+/** Nothing is plugged where nothing turns, except where a curve is meant to run. */
+export const turns = ({ rpm, on }: Fan) => on || (rpm ?? 0) > 0;
 
 const delay = (index: number) => ({ '--i': index }) as React.CSSProperties;
 
 interface SideProps {
   t: Texts;
   state: PcState | null;
+  /** Whether this PC can be shown in 3D. */
+  tower: boolean;
   chosen: string | number | undefined;
   onChoose: (choice: string | number) => void;
   onConnect: () => void;
   onPawnio: () => void;
 }
 
-export const Side = ({ t, state, chosen, onChoose, onConnect, onPawnio }: SideProps) => {
+export const Side = ({ t, state, tower, chosen, onChoose, onConnect, onPawnio }: SideProps) => {
   // A motherboard often says nothing but its name.
   const readings = (state?.readings ?? []).filter((item) => item.part !== 'board' || mainMeasure(item));
-  // Nothing is plugged where nothing turns, except where a curve is meant to run.
-  const fans = (state?.fans ?? []).filter(({ rpm, on }) => on || (rpm ?? 0) > 0);
+  const fans = (state?.fans ?? []).filter(turns);
 
   return (
     <aside className="dm-side">
       <h1>{t.title}</h1>
       <nav className="dp-list">
         {!state && <p className="dp-quiet">{t.loading}</p>}
+        {tower && (
+          <button
+            type="button"
+            className="dm-item dp-item"
+            aria-current={chosen === TOWER || undefined}
+            onClick={() => onChoose(TOWER)}
+          >
+            <span className="dm-item__text">
+              <strong>{t.tower.title}</strong>
+              <small>{t.tower.about}</small>
+            </span>
+          </button>
+        )}
         {readings.map((item, index) => {
           const measure = mainMeasure(item);
           return (

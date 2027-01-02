@@ -59,6 +59,7 @@ fn run() -> tauri::Result<()> {
             keeper::pc_release,
             keeper::pc_locate,
             keeper::pc_rename,
+            keeper::pc_place,
             keeper::pc_pawnio,
         ])
         .setup(|app| {
