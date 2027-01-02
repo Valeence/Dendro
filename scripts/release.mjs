@@ -1,6 +1,7 @@
-// npm run release -- 1.0.1 [--capture 1.0.1] [--dry-run] [--yes]
+// npm run release -- [1.0.1] [--capture 1.0.1] [--dry-run] [--yes]
 //
-// `--capture` gives a module its new version. Each module has the same option.
+// The first version is that of Dendro. `--capture` gives a module its new version, and each module
+// has the same option. Without a version for Dendro, only these modules are published.
 // Writes the new versions, commits, tags and pushes. The tag starts `release.yml` on GitHub,
 // which builds everything and publishes it. Nothing is changed or sent before the question.
 import { execFileSync } from 'node:child_process';
@@ -13,16 +14,19 @@ import {
   isVersion,
   main,
   modules,
+  modulesTag,
   protocol,
   readJson,
+  readTag,
   readVersion,
+  releaseTitle,
   repository,
   root,
   versionFiles,
   writeVersion,
 } from './project.mjs';
 
-const usage = `Utilisation : npm run release -- 1.0.1 ${modules.map(({ id }) => `[--${id} 1.0.1]`).join(' ')} [--dry-run]`;
+const usage = `Utilisation : npm run release -- [1.0.1] ${modules.map(({ id }) => `[--${id} 1.0.1]`).join(' ')} [--dry-run]`;
 
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -51,39 +55,76 @@ const checkRepository = () => {
   }
 };
 
-/** The versions already published, from the oldest. */
+/** The tags of Dendro, from the oldest. */
 const readTags = () =>
   git('tag', '--list', 'v*')
     .split('\n')
     .filter((tag) => isVersion(tag.slice(1)))
     .sort((a, b) => (isGreater(a.slice(1), b.slice(1)) ? 1 : -1));
 
-const checkModule = ({ id }, next, tags) => {
+const shown = (tag, file) => git('show', `${tag}:${file}`);
+
+/** What has changed in these folders since a tag, as indented lines. */
+const changes = (tag, ...folders) =>
+  git('diff', '--name-only', tag, 'HEAD', '--', ...folders).replace(/^(?=.)/gm, '             ');
+
+/** The tag whose run built this version of a module, which is the one people have. */
+const findBuild = (id, version, tags) =>
+  git('tag', '--list', `*${id}-*`)
+    .split('\n')
+    .find((tag) => readTag(tag).some((own) => own.id === id && own.version === version)) ??
+  tags.find((tag) => {
+    try {
+      return JSON.parse(shown(tag, `modules/${id}/module.json`)).version === version;
+    } catch {
+      return false;
+    }
+  });
+
+const checkModule = ({ id }, next, tags, alone) => {
   const manifest = `modules/${id}/module.json`;
   const current = readVersion(id);
   if (readJson(join(root, manifest)).protocol !== protocol()) {
     throw Error(`Le protocole de ${manifest} n’est pas celui de link/src/lib.rs.`);
   }
+  const built = findBuild(id, current, tags);
   if (next !== undefined) {
-    if (!isVersion(next) || !isGreater(next, current)) throw Error(`${id} est en ${current} : ${next} ne convient pas.`);
-    return `${current} → ${next}`;
+    // A version written beforehand can be published as it is.
+    const fits = isVersion(next) && (isGreater(next, current) || (next === current && !built));
+    if (!fits) throw Error(`${id} est en ${current} : ${next} ne convient pas.`);
+    return next === current ? `${current}, première publication` : `${current} → ${next}`;
   }
-  // The package that people have was built at the first tag that carries this version.
-  const built = tags.find((tag) => {
-    try {
-      return JSON.parse(git('show', `${tag}:${manifest}`)).version === current;
-    } catch {
-      return false;
-    }
-  });
-  if (!built) return `${current}, première publication`;
-  if (JSON.parse(git('show', `${built}:${manifest}`)).protocol !== protocol()) {
+  if (!built) {
+    if (alone) throw Error(`${id} ${current} n’a jamais été publié. Ajoute --${id} ${current}.`);
+    return `${current}, première publication`;
+  }
+  if (JSON.parse(shown(built, manifest)).protocol !== protocol()) {
     throw Error(`Le lien avec Dendro a changé depuis ${id} ${current}. Ajoute --${id} suivi d’une version plus grande.`);
   }
-  const changed = git('diff', '--name-only', built, 'HEAD', '--', `modules/${id}`, 'link', 'shared');
+  return describe(current, built, `modules/${id}`, 'link', 'shared');
+};
+
+const describe = (version, tag, ...folders) => {
+  const changed = changes(tag, ...folders);
   return changed
-    ? `${current}, sans nouvelle version. Ce qui a changé depuis ${built} ne sera pas publié :\n${changed.replace(/^/gm, '             ')}`
-    : `${current}, inchangé`;
+    ? `${version}, sans nouvelle version. Ce qui a changé depuis ${tag} ne sera pas publié :\n${changed}`
+    : `${version}, inchangé`;
+};
+
+const checkDendro = (next, tags) => {
+  const current = readVersion('dendro');
+  const last = tags.at(-1)?.slice(1);
+  if (next === undefined) {
+    // People keep the Dendro they have, so the modules must understand it.
+    if (last !== current) throw Error(`Dendro ${current} n’a jamais été publié. Publie-le d’abord.`);
+    if (!shown(`v${last}`, 'link/src/lib.rs').includes(`PROTOCOL: u32 = ${protocol()};`)) {
+      throw Error(`Le lien avec les modules a changé depuis Dendro ${last}. Publie aussi Dendro.`);
+    }
+    return describe(current, `v${last}`, 'src', 'src-tauri', 'link', 'shared', 'index.html');
+  }
+  if (last && !isGreater(next, last)) throw Error(`La version ${last} existe déjà : ${next} doit être plus grande.`);
+  if (isGreater(current, next)) throw Error(`Dendro est en ${current} : ${next} est plus petite.`);
+  return `${current === next ? next : `${current} → ${next}`}${last ? '' : ', première publication'}`;
 };
 
 const confirm = async () => {
@@ -94,16 +135,15 @@ const confirm = async () => {
   return /^o(ui)?$/i.test(answer.trim());
 };
 
-const send = (version, versions) => {
-  const tag = `v${version}`;
+const send = (tag, title, versions) => {
   const before = git('rev-parse', 'HEAD');
   try {
-    for (const [name, next] of versions) writeVersion(name, next);
+    for (const { id, version } of versions) writeVersion(id, version);
     if (git('status', '--porcelain')) {
       git('add', '--', ...versionFiles);
-      git('commit', '--quiet', '-m', `Publier Dendro ${version}`);
+      git('commit', '--quiet', '-m', `Publier ${title}`);
     }
-    git('tag', '--annotate', tag, '-m', `Dendro ${version}`);
+    git('tag', '--annotate', tag, '-m', title);
     git('push', '--quiet', '--atomic', 'origin', 'main', tag);
   } catch (error) {
     // The tree was clean, so this only takes back what has just been written.
@@ -116,22 +156,25 @@ const send = (version, versions) => {
 await main(async () => {
   const { values, positionals } = readOptions();
   const [version] = positionals;
-  if (positionals.length !== 1 || !isVersion(version)) throw Error(usage);
+  const bumped = modules.filter(({ id }) => values[id] !== undefined).map(({ id }) => ({ id, version: values[id] }));
+  const alone = version === undefined;
+  if (positionals.length > 1 || (alone ? !bumped.length : !isVersion(version))) throw Error(usage);
   checkRepository();
 
   const tags = readTags();
-  const current = readVersion('dendro');
-  const last = tags.at(-1)?.slice(1);
-  if (last && !isGreater(version, last)) throw Error(`La version ${last} existe déjà : ${version} doit être plus grande.`);
-  if (isGreater(current, version)) throw Error(`Dendro est en ${current} : ${version} est plus petite.`);
+  const lines = [
+    ['dendro', checkDendro(version, tags)],
+    ...modules.map((module) => [module.id, checkModule(module, values[module.id], tags, alone)]),
+  ];
+  for (const [name, line] of lines) console.log(`${name.padEnd(12)} ${line}`);
 
-  console.log(`Dendro       ${current === version ? version : `${current} → ${version}`}${last ? '' : ', première publication'}`);
-  for (const module of modules) console.log(`${module.id.padEnd(12)} ${checkModule(module, values[module.id], tags)}`);
-  console.log(`\nCommit « Publier Dendro ${version} » et tag v${version}, envoyés à ${repository}.`);
+  const brought = alone ? bumped : [{ id: 'dendro', version }];
+  const tag = alone ? modulesTag(bumped) : `v${version}`;
+  const title = releaseTitle(brought);
+  console.log(`\nCommit « Publier ${title} » et tag ${tag}, envoyés à ${repository}.`);
   if (values['dry-run']) return console.log('Essai : rien n’a été changé.');
   if (!values.yes && !(await confirm())) return console.log('Rien n’a été changé.');
 
-  const bumped = modules.filter(({ id }) => values[id]).map(({ id }) => [id, values[id]]);
-  send(version, [['dendro', version], ...bumped]);
+  send(tag, title, alone ? bumped : [...brought, ...bumped]);
   console.log(`\nEnvoyé. La suite se passe ici : https://github.com/${repository}/actions`);
 });

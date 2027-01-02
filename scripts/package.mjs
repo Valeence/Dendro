@@ -28,13 +28,31 @@ const checkRuntime = (program) => {
   if (readFileSync(program).includes('VCRUNTIME140.dll')) throw Error(`${program} dépend de VCRUNTIME140.dll.`);
 };
 
+/** What a release holds about Dendro itself. */
+const dendroFiles = ['Dendro-Setup.exe', 'Dendro-Setup.exe.sig', 'latest.json'];
+
+const packDendro = ({ version, tag, key, publicKey, assets }) => {
+  checkRuntime(join(built, 'Dendro.exe'));
+  const installer = join(assets, 'Dendro-Setup.exe');
+  copyFileSync(join(built, `bundle/nsis/Dendro_${version}_x64-setup.exe`), installer);
+  const signature = sign(installer, version, key);
+  if (signedVersion(readFileSync(installer), signature, publicKey) !== version) {
+    throw Error('La version signée de Dendro est différente.');
+  }
+  writeFileSync(`${installer}.sig`, signature);
+  writeJson(join(assets, 'latest.json'), {
+    version,
+    pub_date: new Date().toISOString(),
+    platforms: { 'windows-x86_64': { signature, url: published(tag, 'Dendro-Setup.exe') } },
+  });
+};
+
 await main(async () => {
-  const { publish, reused } = readJson(join(output, 'plan.json'));
+  const { publish, tag, hub, reused } = readJson(join(output, 'plan.json'));
   const publicKey = publish ? officialKey() : readFileSync(`${trialKey}.pub`, 'utf8').trim();
   const key = publish ? process.env.TAURI_SIGNING_PRIVATE_KEY : readFileSync(trialKey, 'utf8');
   if (!key) throw Error('Le secret TAURI_SIGNING_PRIVATE_KEY est vide.');
   const version = readVersion('dendro');
-  const tag = `v${version}`;
   const assets = emptyFolder(join(output, 'assets'));
   const feed = emptyFolder(join(output, 'feed'));
 
@@ -65,18 +83,7 @@ await main(async () => {
     modules: entries.map(({ url, ...entry }) => ({ ...entry, file: packageName(entry.id, entry.version) })),
   });
 
-  checkRuntime(join(built, 'Dendro.exe'));
-  const installer = join(assets, 'Dendro-Setup.exe');
-  copyFileSync(join(built, `bundle/nsis/Dendro_${version}_x64-setup.exe`), installer);
-  const signature = sign(installer, version, key);
-  if (signedVersion(readFileSync(installer), signature, publicKey) !== version) {
-    throw Error('La version signée de Dendro est différente.');
-  }
-  writeFileSync(`${installer}.sig`, signature);
-  writeJson(join(assets, 'latest.json'), {
-    version,
-    pub_date: new Date().toISOString(),
-    platforms: { 'windows-x86_64': { signature, url: published(tag, 'Dendro-Setup.exe') } },
-  });
-  console.log(`${tag} · ${entries.map(({ id, version: own }) => `${id} ${own}`).join(', ')}`);
+  if (hub) packDendro({ version, tag, key, publicKey, assets });
+  else for (const name of dendroFiles) copyFileSync(join(output, 'reused', name), join(assets, name));
+  console.log(`${tag} · dendro ${version}, ${entries.map(({ id, version: own }) => `${id} ${own}`).join(', ')}`);
 });

@@ -4,7 +4,19 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { isGreater, isVersion, modules, protocol, readVersion, root, versionFiles, writeVersion } from '../project.mjs';
+import {
+  isGreater,
+  isVersion,
+  modules,
+  modulesTag,
+  protocol,
+  readTag,
+  readVersion,
+  releaseTitle,
+  root,
+  versionFiles,
+  writeVersion,
+} from '../project.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'dendro-release-'));
 after(() => {
@@ -32,6 +44,18 @@ test('only plain versions are accepted, and compared as numbers', () => {
   assert.ok(isGreater('2.0.0', '1.9.9'));
   assert.ok(!isGreater('1.0.0', '1.0.0'));
   assert.ok(!isGreater('1.0.9', '1.1.0'));
+});
+
+test('a tag says what a release brings', () => {
+  const list = [{ id: 'pc', version: '1.0.1' }, { id: 'components', version: '1.2.10' }];
+  assert.equal(modulesTag(list), 'pc-1.0.1_components-1.2.10');
+  assert.deepEqual(readTag('pc-1.0.1_components-1.2.10'), list);
+  assert.deepEqual(readTag('v1.3.0'), [{ id: 'dendro', version: '1.3.0' }]);
+  for (const other of ['', 'v1', 'ffmpeg-9.1-win64-1', 'other-1.0.0', 'pc-1.0', 'pc-1.0.1_', 'dendro-1.0.0']) {
+    assert.deepEqual(readTag(other), [], other);
+  }
+  assert.equal(releaseTitle(list), 'Mon PC 1.0.1, Composants 1.2.10');
+  assert.equal(releaseTitle(readTag('v1.3.0')), 'Dendro 1.3.0');
 });
 
 test('a version is written everywhere, and only for what it concerns', () => {
@@ -117,6 +141,31 @@ test('a release is checked, committed, tagged and sent, or leaves nothing behind
   assert.equal(readVersion('dendro', work), '1.0.1');
   assert.equal(readVersion('capture', work), '1.1.0');
 
+  // A module can go out alone, and Dendro keeps its version.
+  assert.match(release('--yes').text, /Utilisation/);
+  assert.match(release('--pc', '1.0.0', '--yes').text, /ne convient pas/);
+  assert.ok(release('--pc', '1.0.1', '--yes').sent);
+  assert.equal(git('log', '-1', '--format=%s'), 'Publier Mon PC 1.0.1');
+  assert.equal(git('rev-parse', 'pc-1.0.1^{commit}'), git('rev-parse', 'origin/main'));
+  assert.equal(readVersion('dendro', work), '1.0.1');
+  assert.equal(readVersion('pc', work), '1.0.1');
+
+  // What people have of this module comes from that tag.
+  writeFileSync(join(work, 'modules/pc/new.txt'), '');
+  save('push');
+  const report = release('--windows', '1.0.1', '--pc', '1.0.2', '--dry-run').text;
+  assert.match(report, /tag pc-1\.0\.2_windows-1\.0\.1/);
+  assert.match(release('--windows', '1.0.1', '--dry-run').text, /depuis pc-1\.0\.1 ne sera pas publié :\n +modules\/pc\/new\.txt/);
+
+  // A version written beforehand must be asked for, and goes out as it is.
+  writeVersion('remote', '1.0.1', work);
+  save('push');
+  assert.match(release('--pc', '1.0.2', '--yes').text, /Ajoute --remote 1\.0\.1/);
+  const ready = git('rev-parse', 'HEAD');
+  assert.ok(release('--remote', '1.0.1', '--yes').sent);
+  assert.equal(git('rev-parse', 'HEAD'), ready);
+  assert.match(git('ls-remote', '--tags', 'origin'), /remote-1\.0\.1/);
+
   // A module must follow when the link changes.
   const link = join(work, 'link/src/lib.rs');
   const next = protocol(work) + 1;
@@ -132,6 +181,7 @@ test('a release is checked, committed, tagged and sent, or leaves nothing behind
   }
   save('push');
   assert.match(release('1.0.2', '--yes').text, /Ajoute --capture/);
+  assert.match(release('--capture', '1.2.0', '--yes').text, /Publie aussi Dendro/);
 
   const all = modules.flatMap(({ id }) => [`--${id}`, '1.2.0']);
   const start = git('rev-parse', 'HEAD');

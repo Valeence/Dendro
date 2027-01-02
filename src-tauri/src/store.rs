@@ -120,7 +120,7 @@ impl Store {
     }
 }
 
-/// `modules.json`, published with every version of Dendro.
+/// `modules.json`, published with every release.
 #[derive(Deserialize)]
 struct Catalogue {
     modules: Vec<serde_json::Value>,

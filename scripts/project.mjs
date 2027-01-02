@@ -112,6 +112,28 @@ export const versionFiles = [...new Set(Object.values(places).flatMap((list) => 
 /** Whether the text is a plain version, such as 1.0.1. */
 export const isVersion = (text) => /^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){2}$/.test(text);
 
+/** The tag of a release that only brings modules, such as `components-1.2.1`. That of Dendro is `v1.3.0`. */
+export const modulesTag = (list) => list.map(({ id, version }) => `${id}-${version}`).join('_');
+
+/** What the tag of a release brings, as `{ id, version }`, with `dendro` for Dendro. Empty for another tag. */
+export const readTag = (tag) => {
+  if (tag.startsWith('v') && isVersion(tag.slice(1))) return [{ id: 'dendro', version: tag.slice(1) }];
+  const list = tag.split('_').map((part) => {
+    const at = part.lastIndexOf('-');
+    return { id: part.slice(0, at), version: part.slice(at + 1) };
+  });
+  return list.every(({ id, version }) => modules.some((own) => own.id === id) && isVersion(version)) ? list : [];
+};
+
+/** How a release is called, such as « Composants 1.2.1 ». */
+export const releaseTitle = (list, folder = root) =>
+  list
+    .map(({ id, version }) => {
+      const title = id === 'dendro' ? 'Dendro' : readJson(join(folder, 'modules', id, 'module.json')).fr.title;
+      return `${title} ${version}`;
+    })
+    .join(', ');
+
 /** Whether the first version is greater than the second. */
 export const isGreater = (a, b) => {
   const [left, right] = [a, b].map((version) => version.split('.').map(Number));

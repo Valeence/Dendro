@@ -108,14 +108,17 @@ Pour répéter sans rien publier, lance **Dendro** dans [Actions](https://github
 Depuis `main`, une fois les changements envoyés :
 
 ```sh
-npm run release -- 1.0.1 --dry-run           # montre ce qui serait publié
-npm run release -- 1.0.1                     # publie Dendro
-npm run release -- 1.0.1 --capture 1.0.1     # publie aussi une nouvelle version de Capture
+npm run release -- --capture 1.0.2 --dry-run     # montre ce qui serait publié
+npm run release -- --capture 1.0.2               # publie Capture, et Dendro garde sa version
+npm run release -- 1.4.0                         # publie Dendro
+npm run release -- 1.4.0 --capture 1.0.2         # publie les deux
 ```
+
+Un module seul a son propre tag, comme `capture-1.0.2`, et reprend l’installateur déjà publié. Publie Dendro seulement si `src`, `src-tauri` ou `link` ont changé.
 
 La commande écrit les versions, crée le commit et le tag, puis les envoie. GitHub construit, essaie et publie : personne ne voit la nouvelle version avant que l’essai ait réussi. Si une étape échoue à cause de GitHub, relance-la avec **Re-run failed jobs**. Si le code est en cause, corrige-le et publie un numéro plus grand.
 
-Chaque module a son option, comme `--windows`. Sans elle, les amis gardent le module qu’ils ont, et la commande signale les changements qui ne seront pas publiés. Ne supprime pas une ancienne version : la dernière peut encore utiliser son fichier `capture-….zip`.
+Chaque module a son option, comme `--windows`. Sans elle, les amis gardent le module qu’ils ont, et la commande signale les changements qui ne seront pas publiés, dans Dendro comme dans les modules. Ne supprime pas une ancienne version : la dernière peut encore utiliser son fichier `capture-….zip`.
 
 ## Licence
 

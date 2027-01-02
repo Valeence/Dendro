@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { check, pack, unchanged } from '../feed.mjs';
+import { check, pack, setBack, unchanged } from '../feed.mjs';
 import { sign, signedVersion } from '../minisign.mjs';
 import { tauri } from '../project.mjs';
 
@@ -82,4 +82,12 @@ test('a module keeps its entry until its version changes', () => {
   assert.deepEqual(unchanged([{ ...manifest, version: '1.2.1' }], [entry]), []);
   assert.deepEqual(unchanged([manifest], []), []);
   assert.throws(() => unchanged([{ ...manifest, protocol: 2 }], [entry]), /changer de version/);
+});
+
+test('a release never goes back to an older version', () => {
+  const current = { version: '1.3.0', modules: [{ id: 'pc', version: '1.0.9' }, { id: 'capture', version: '1.0.1' }] };
+  const next = (version, pc) => ({ version, modules: [{ id: 'pc', version: pc }, { id: 'capture', version: '1.0.1' }] });
+  assert.deepEqual(setBack(current, next('1.3.0', '1.0.10')), []);
+  assert.deepEqual(setBack(current, next('1.4.0', '1.0.8')), ['pc 1.0.9']);
+  assert.deepEqual(setBack(current, next('1.2.0', '1.0.9')), ['dendro 1.3.0']);
 });

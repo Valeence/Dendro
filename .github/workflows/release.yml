@@ -1,10 +1,11 @@
-# A tag `v*`, pushed by `npm run release`, publishes Dendro and its modules. A pull request or a
-# manual run goes through the same steps with a key made on the spot, and publishes nothing.
+# A tag pushed by `npm run release` publishes Dendro (`v1.3.0`) or only modules (`components-1.2.1`).
+# A pull request or a manual run goes through the same steps with a key made on the spot, and
+# publishes nothing.
 name: Dendro
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '*-[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     paths-ignore: ['README.md', 'docs/**']
   workflow_dispatch:
@@ -13,7 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # One publication at a time: each one starts from what the previous one offers.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'publication' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -87,13 +89,15 @@ jobs:
         run: node scripts/sensors.mjs
       - name: WireGuard pour Accès distant
         run: node scripts/wireguard.mjs
-      - name: Version, clé, licences et modules à construire
+      - name: Version, clé, licences et programmes à construire
+        id: plan
         run: node scripts/prepare.mjs ${{ github.event_name == 'push' && '--publish' || '' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
       - name: Modules
         run: npm run build:modules
       - name: Dendro et son installateur
+        if: steps.plan.outputs.hub == 'true'
         run: npm run build:hub
       - name: Paquets, signatures et vérification
         run: node scripts/package.mjs

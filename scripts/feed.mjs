@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sign, signedVersion } from './minisign.mjs';
-import { emptyFolder, packageName, published, tar } from './project.mjs';
+import { emptyFolder, isGreater, packageName, published, tar } from './project.mjs';
 
 /**
  * The entries already published that stay as they are, because the version of their module has
@@ -16,6 +16,16 @@ export const unchanged = (manifests, previous) =>
       throw Error(`Le lien avec Dendro a changé depuis ${id} ${version} : ce module doit aussi changer de version.`);
     }
     return [entry];
+  });
+
+/**
+ * What would go back to an older version if `next` took the place of `current`, both given as the
+ * version of Dendro and the entries of the modules. It happens when an old run is started again.
+ */
+export const setBack = (current, next) =>
+  [{ id: 'dendro', version: current.version }, ...current.modules].flatMap(({ id, version }) => {
+    const own = id === 'dendro' ? next : next.modules.find((entry) => entry.id === id);
+    return own && isGreater(version, own.version) ? [`${id} ${version}`] : [];
   });
 
 /** Makes the package of a module, signs it and returns its entry. `files` maps names to paths. */
