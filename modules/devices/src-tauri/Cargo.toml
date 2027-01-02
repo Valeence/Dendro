@@ -1,6 +1,6 @@
 [package]
 name = "dendro-devices"
-version = "1.0.0"
+version = "1.0.1"
 description = "The Devices module of Dendro"
 license = "GPL-3.0-only"
 publish = false
