@@ -407,6 +407,31 @@ pub fn put_back<R: Runtime>(app: &AppHandle<R>) {
     let _ = window.set_focusable(true);
 }
 
+/// Windows makes a window grow and fade in the first time it is shown. One that takes the place of
+/// another has to replace it at once, so this is turned off while it is shown.
+#[cfg(windows)]
+fn show_at_once<R: Runtime>(window: &WebviewWindow<R>) {
+    let animate = |window: &WebviewWindow<R>, animated: bool| {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED,
+        };
+        let Ok(handle) = window.hwnd() else { return };
+        let disabled = i32::from(!animated);
+        let attribute = DWMWA_TRANSITIONS_FORCEDISABLED as u32;
+        let size = size_of_val(&disabled) as u32;
+        unsafe {
+            DwmSetWindowAttribute(handle.0 as _, attribute, (&raw const disabled).cast(), size)
+        };
+    };
+    animate(window, false);
+    let window = window.clone();
+    std::thread::spawn(move || {
+        // Minimising and closing keep their animation.
+        std::thread::sleep(Duration::from_millis(500));
+        animate(&window, true);
+    });
+}
+
 /// Shows, restores and focuses the main window.
 pub fn present<R: Runtime>(app: &AppHandle<R>, place: Option<Place>) {
     let Some(window) = app.get_webview_window("main") else {
@@ -416,6 +441,8 @@ pub fn present<R: Runtime>(app: &AppHandle<R>, place: Option<Place>) {
         // A window filling the screen would keep doing so from the new position.
         let _ = window.set_fullscreen(false);
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        #[cfg(windows)]
+        show_at_once(&window);
     }
     let _ = window.show();
     let _ = window.unminimize();
